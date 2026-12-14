@@ -1,971 +1,262 @@
-# CorePress CMS
+# CorePress
 
-A modern, headless content management system built with TypeScript, React, Node.js, MongoDB, and Python AI services.
+A headless CMS built end to end: an Express + Postgres API, a React admin for writing and publishing, and a Next.js site that renders whatever the API serves. Content lives in the database, the front end is replaceable, and the API is the only contract between them.
 
-## 📋 Table of Contents
+**[Live demo](https://corepress.vercel.app)** · **[Admin demo](https://corepress-admin.vercel.app)** · **[API health](https://corepress-api.vercel.app/api/health)**
 
-- [Overview](#overview)
-- [Features](#features)
-- [Architecture](#architecture)
-- [Technology Stack](#technology-stack)
-- [Prerequisites](#prerequisites)
-- [Installation](#installation)
-- [Development](#development)
-- [API Documentation](#api-documentation)
-- [Database Design](#database-design)
-- [Testing](#testing)
-- [Deployment](#deployment)
-- [Security](#security)
-- [Troubleshooting](#troubleshooting)
-- [Contributing](#contributing)
-- [Roadmap](#roadmap)
-- [License](#license)
-- [Support](#support)
+> The links above are placeholders until the deployment is live; `docs/deployment-guide.md` has the exact steps and environment variables to reproduce it. Everything described in this README has been run locally against a real Postgres instance.
 
-## Overview
+![CI](https://img.shields.io/badge/CI-lint%20%C2%B7%20types%20%C2%B7%20tests%20%C2%B7%20build-informational)
+![Node](https://img.shields.io/badge/node-%3E%3D20-informational)
+![License](https://img.shields.io/badge/license-MIT-informational)
 
-CorePress CMS is a modern, headless content management system designed to provide a lightweight, flexible, and powerful alternative to traditional CMS platforms like WordPress. Built with React, Next.js, Node.js, and Python AI services, CorePress offers an intuitive admin interface, a fast public website, and AI-powered features.
+---
 
-### Problem Statement
+## Try it
 
-Many small businesses, schools, bloggers, and organizations need a website they can update without editing code. WordPress solves this problem, but it has become:
+| | |
+| --- | --- |
+| **Public site** | `https://corepress.vercel.app` |
+| **Admin** | `https://corepress-admin.vercel.app` |
+| **Demo login** | `demo@corepress.dev` / `DemoPass123!` |
 
-- **Heavy** — bloated with unnecessary features
-- **Plugin-dependent** — requires numerous plugins for basic functionality
-- **Hard to customize** — complex theme and plugin development
-- **Slow** — performance issues on many hosts
-- **Security-prone** — frequent security patches needed
+The demo account is an **editor**: it can create, edit and publish posts, upload media and manage categories. Users and Settings are admin-only, so those two menu items are hidden for it rather than left there to fail. The demo database is seeded and may be reset.
 
-### Solution
+Locally, `admin@corepress.dev` / `ChangeMe123!` is the seeded admin. Both passwords come from environment variables (`SEED_ADMIN_PASSWORD`, `SEED_DEMO_PASSWORD`) — the values in `.env.example` are development-only and the seed refuses to run without them.
 
-CorePress CMS addresses these issues by providing:
+---
 
-- **Headless architecture** — decoupled frontend and backend
-- **Modern tech stack** — built with current technologies
-- **AI integration** — smart content generation and optimization
-- **Role-based access** — granular user permissions
-- **Fast performance** — server-side rendering and static generation
-- **Developer-friendly** — clean code, TypeScript, and RESTful APIs
+## Screenshots
 
-## Features
+| Admin dashboard | Post editor |
+| --- | --- |
+| ![Admin dashboard](docs/screenshots/admin-dashboard.png) | ![Post editor](docs/screenshots/admin-editor.png) |
 
-### Core Features
+| Posts list | Public site |
+| --- | --- |
+| ![Posts list](docs/screenshots/admin-posts.png) | ![Public site](docs/screenshots/website-home.png) |
 
-- User authentication — secure login with JWT and role-based access control
-- Post management — create, edit, delete, and publish blog posts
-- Page management — create and manage static pages
-- Rich text editor — full-featured editor powered by TipTap
-- Media library — upload, manage, and optimize media files
-- Category & tag system — organize content with categories and tags
-- SEO optimization — built-in tools with meta tags and descriptions
-- User roles — five roles: Super Admin, Admin, Editor, Author, Viewer
-- Activity logging — track all user actions and system events
-- Theme support — dark/light mode with customizable themes
-- Responsive design — mobile-first across all devices
-- RESTful API — clean, well-documented endpoints
+---
 
-### AI-Powered Features
+## What's in the box
 
-- AI content generation — generate blog posts with OpenAI
-- SEO analysis — real-time SEO analysis and suggestions
-- Image optimization — automatic compression and optimization
-- Spam detection — AI-powered spam detection for comments
+| App | Stack | Dev port | What it does |
+| --- | --- | --- | --- |
+| `backend/` | Express 4, TypeScript, Drizzle ORM, Postgres | 5000 | REST API, auth, RBAC, media, SEO |
+| `admin/` | Vite, React 18, TypeScript, Tailwind, Tiptap | 5173 | Writing, publishing, media library, users |
+| `website/` | Next.js 14 (App Router), server components | 3000 | Public blog and CMS pages, rendered from the API |
+| `python-services/` | FastAPI, Pydantic | 8000 | SEO analysis and spam scoring (optional) |
 
-### Advanced Features (in progress / planned)
-
-- Theme customization — colors, fonts, and layout
-- PWA support — progressive web app capability
-- Plugin system — extensible plugin architecture
-- E-commerce — online store functionality
-- Analytics dashboard — built-in analytics and reporting
+---
 
 ## Architecture
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                      Public Website (Next.js)                   │
-│                        SSR/SSG Pages                            │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    Admin Dashboard (React)                      │
-│      Posts │ Pages │ Media │ Users │ Settings │ Analytics       │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                      Backend API (Node.js)                      │
-│      Auth │ Posts │ Pages │ Media │ Categories │ Settings       │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                   Python Services (FastAPI)                     │
-│    AI Writer │ SEO Checker │ Image Optimizer │ Spam Detector    │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                        MongoDB Database                         │
-└─────────────────────────────────────────────────────────────────┘
-```
-
-## Technology Stack
-
-### Frontend
-
-| Technology | Purpose |
-|---|---|
-| React 18 + TypeScript | Admin dashboard UI |
-| Next.js 14 + TypeScript | Public website with SSR/SSG |
-| Tailwind CSS | Styling framework |
-| Lucide React | Icon library |
-| TipTap | Rich text editor |
-| Vite | Build tool for admin |
-| React Router | Client-side routing |
-
-### Backend
-
-| Technology | Purpose |
-|---|---|
-| Node.js + Express | RESTful API server |
-| TypeScript | Type safety |
-| MongoDB + Mongoose | Database and ODM |
-| JWT + bcrypt | Authentication |
-| Cloudinary | Media storage and CDN |
-| Multer | File upload handling |
-
-### Python Services
-
-| Technology | Purpose |
-|---|---|
-| FastAPI | Python API framework |
-| OpenAI API | AI content generation |
-| Pillow | Image processing |
-| OpenCV | Advanced image optimization |
-| Uvicorn | ASGI server |
-
-### DevOps
-
-| Technology | Purpose |
-|---|---|
-| Docker | Containerization |
-| Docker Compose | Service orchestration |
-| GitHub Actions | CI/CD |
-| Vercel | Frontend hosting |
-| Render / Railway | Backend hosting |
-| MongoDB Atlas | Database hosting |
-
-## Prerequisites
-
-Before installing, make sure you have:
-
-- Node.js 18+ (LTS recommended)
-- Python 3.9+
-- MongoDB 6+
-- Docker (optional, for containerized setup)
-- npm or yarn
-- An OpenAI API key (for AI features)
-- A Cloudinary account (for media storage)
-
-## Installation
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/yourusername/corepress-cms.git
-cd corepress-cms
-```
-
-### 2. Install dependencies
-
-```bash
-# Install all dependencies at once
-npm run install-all
-
-# Or install individually
-cd backend && npm install
-cd ../admin && npm install
-cd ../website && npm install
-cd ../python-services && pip install -r requirements.txt
-```
-
-### 3. Configure environment variables
-
-Copy the example environment files:
-
-```bash
-cp backend/.env.example backend/.env
-cp admin/.env.example admin/.env
-cp website/.env.example website/.env
-cp python-services/.env.example python-services/.env
-```
-
-**Backend (`backend/.env`)**
-
-```env
-NODE_ENV=development
-PORT=5000
-API_URL=http://localhost:5000
-
-MONGODB_URI=mongodb://localhost:27017
-MONGODB_DB_NAME=corepress_db
-
-JWT_SECRET=your_jwt_secret_key_change_this_in_production
-JWT_EXPIRES_IN=7d
-BCRYPT_SALT_ROUNDS=12
-
-CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
-CLOUDINARY_API_KEY=your_cloudinary_api_key
-CLOUDINARY_API_SECRET=your_cloudinary_api_secret
-
-PYTHON_SERVICE_URL=http://localhost:8000
-
-CLIENT_URL=http://localhost:3000
-ADMIN_URL=http://localhost:5173
-
-MAX_FILE_SIZE_MB=10
-ALLOWED_FILE_TYPES=image/jpeg,image/png,image/gif,image/webp,image/svg+xml,video/mp4,video/webm,application/pdf
-```
-
-**Admin (`admin/.env`)**
-
-```env
-VITE_API_URL=http://localhost:5000/api
-VITE_ENV=development
-VITE_APP_VERSION=1.0.0
-VITE_ENABLE_PWA=true
-```
-
-**Website (`website/.env`)**
-
-```env
-NEXT_PUBLIC_API_URL=http://localhost:5000/api
-NEXT_PUBLIC_SITE_URL=http://localhost:3000
-NEXT_PUBLIC_PYTHON_URL=http://localhost:8000
-```
-
-**Python Services (`python-services/.env`)**
-
-```env
-ENV=development
-OPENAI_API_KEY=your_openai_api_key_here
-OPENAI_MODEL=gpt-4
-API_PORT=8000
-API_HOST=0.0.0.0
-```
-
-### 4. Start MongoDB
-
-```bash
-# Using Docker
-docker run -d -p 27017:27017 --name mongodb mongo:7
-
-# Or using a local installation
-mongod --dbpath /path/to/data
-```
-
-### 5. Start development servers
-
-```bash
-# Start all services at once
-npm run dev
-
-# Or start individually
-npm run dev:backend      # Backend API on port 5000
-npm run dev:admin        # Admin dashboard on port 5173
-npm run dev:website      # Public website on port 3000
-npm run dev:python       # Python services on port 8000
-```
-
-### 6. Seed the database (optional)
-
-```bash
-cd backend
-npm run seed
-```
-
-## Development
-
-### Project Structure
-
-```
-corepress-cms/
-├── backend/                    # Node.js API
-│   ├── src/
-│   │   ├── config/             # Configuration files
-│   │   ├── controllers/        # Route controllers
-│   │   ├── models/             # Mongoose models
-│   │   ├── routes/             # API routes
-│   │   ├── middleware/         # Express middleware
-│   │   ├── services/           # Business logic
-│   │   ├── utils/              # Utility functions
-│   │   ├── app.ts              # Express app setup
-│   │   └── server.ts           # Server entry point
-│   ├── package.json
-│   └── .env
-│
-├── admin/                       # React admin dashboard
-│   ├── src/
-│   │   ├── api/                # API client
-│   │   ├── components/         # React components
-│   │   ├── hooks/              # Custom hooks
-│   │   ├── pages/              # Page components
-│   │   ├── types/              # TypeScript types
-│   │   ├── utils/              # Utility functions
-│   │   ├── App.tsx             # Main app component
-│   │   └── main.tsx            # Entry point
-│   ├── package.json
-│   └── vite.config.ts
-│
-├── website/                      # Next.js public website
-│   ├── app/
-│   │   ├── blog/                # Blog pages
-│   │   ├── [slug]/              # Dynamic pages
-│   │   ├── layout.tsx           # Root layout
-│   │   └── page.tsx             # Homepage
-│   ├── components/              # React components
-│   ├── lib/                     # Utilities
-│   ├── package.json
-│   └── next.config.ts
-│
-├── python-services/              # Python AI services
-│   ├── app/
-│   │   ├── main.py              # FastAPI entry point
-│   │   ├── ai_writer.py         # AI content generation
-│   │   ├── seo_checker.py       # SEO analysis
-│   │   ├── image_optimizer.py   # Image optimization
-│   │   └── spam_detector.py     # Spam detection
-│   ├── requirements.txt
-│   └── .env
-│
-├── docker-compose.yml            # Docker Compose configuration
-└── README.md                     # This file
-```
-
-### Available Scripts
-
-```bash
-# Development
-npm run dev                  # Start all services
-npm run dev:backend          # Start backend only
-npm run dev:admin            # Start admin only
-npm run dev:website          # Start website only
-npm run dev:python           # Start Python services only
-
-# Building
-npm run build                # Build all services
-npm run build:backend        # Build backend
-npm run build:admin          # Build admin
-npm run build:website        # Build website
-
-# Testing
-npm run test                 # Run all tests
-npm run test:backend         # Test backend
-npm run test:admin           # Test admin
-npm run test:website         # Test website
-
-# Linting & formatting
-npm run lint                 # Lint all code
-npm run format                # Format code
-
-# Production
-npm start                    # Start production servers
-```
-
-### Code Style
-
-The project uses:
-
-- **TypeScript** for type safety
-- **ESLint** for code quality
-- **Prettier** for code formatting
-
-```bash
-npm run format    # Format code
-npm run lint      # Lint and fix
-```
-
-## API Documentation
-
-### Authentication
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| POST | `/api/auth/register` | Register new user | Public |
-| POST | `/api/auth/login` | Login user | Public |
-| GET | `/api/auth/me` | Get current user | Private |
-| POST | `/api/auth/logout` | Logout user | Private |
-| POST | `/api/auth/refresh-token` | Refresh JWT token | Private |
-| POST | `/api/auth/change-password` | Change password | Private |
-| POST | `/api/auth/forgot-password` | Request password reset | Public |
-| POST | `/api/auth/reset-password` | Reset password | Public |
-
-### Posts
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| GET | `/api/posts` | Get all posts | Public |
-| GET | `/api/posts/search` | Search posts | Public |
-| GET | `/api/posts/:id` | Get post by ID | Public |
-| GET | `/api/posts/slug/:slug` | Get post by slug | Public |
-| GET | `/api/posts/:id/related` | Get related posts | Public |
-| POST | `/api/posts` | Create post | Private |
-| PUT | `/api/posts/:id` | Update post | Private |
-| DELETE | `/api/posts/:id` | Delete post | Private |
-| PATCH | `/api/posts/:id/publish` | Toggle publish status | Private |
-
-### Pages
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| GET | `/api/pages` | Get all pages | Public |
-| GET | `/api/pages/:id` | Get page by ID | Public |
-| GET | `/api/pages/slug/:slug` | Get page by slug | Public |
-| POST | `/api/pages` | Create page | Private |
-| PUT | `/api/pages/:id` | Update page | Private |
-| DELETE | `/api/pages/:id` | Delete page | Private |
-
-### Media
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| GET | `/api/media` | Get all media | Private |
-| GET | `/api/media/:id` | Get media by ID | Private |
-| POST | `/api/media/upload` | Upload media | Private |
-| PUT | `/api/media/:id` | Update media metadata | Private |
-| DELETE | `/api/media/:id` | Delete media | Private |
-| POST | `/api/media/bulk-delete` | Bulk delete media | Private |
-
-### Categories
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| GET | `/api/categories` | Get all categories | Public |
-| GET | `/api/categories/tree` | Get category hierarchy | Public |
-| GET | `/api/categories/:id` | Get category by ID | Public |
-| GET | `/api/categories/slug/:slug` | Get category by slug | Public |
-| POST | `/api/categories` | Create category | Private |
-| PUT | `/api/categories/:id` | Update category | Private |
-| DELETE | `/api/categories/:id` | Delete category | Private |
-
-### Settings
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| GET | `/api/settings` | Get settings | Public |
-| GET | `/api/settings/navigation` | Get navigation menu | Public |
-| PUT | `/api/settings` | Update settings | Private |
-| PUT | `/api/settings/navigation` | Update navigation | Private |
-| POST | `/api/settings/reset` | Reset settings | Private |
-
-### SEO
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| POST | `/api/seo/analyze` | Analyze SEO | Private |
-| POST | `/api/seo/validate` | Validate SEO metadata | Private |
-| GET | `/api/seo/post/:id` | Generate SEO metadata | Private |
-| GET | `/api/seo/sitemap.xml` | Generate sitemap | Public |
-| GET | `/api/seo/robots.txt` | Generate robots.txt | Public |
-
-### Python Services
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| GET | `/health` | Health check | Public |
-| POST | `/ai/generate-post` | Generate AI content | Private |
-| POST | `/ai/generate-title` | Generate title suggestions | Private |
-| POST | `/ai/rewrite` | Rewrite content | Private |
-| POST | `/seo/analyze` | Analyze SEO | Private |
-| POST | `/seo/suggest` | Get SEO suggestions | Private |
-| POST | `/image/optimize` | Optimize image | Private |
-| POST | `/image/resize` | Resize image | Private |
-| POST | `/spam/check` | Check for spam | Public |
-
-## Database Design
-
-### Collections
-
-**Users**
-
-```javascript
-{
-  _id: ObjectId,
-  name: String,
-  email: String (unique),
-  password: String (hashed),
-  role: String (super_admin | admin | editor | author | viewer),
-  avatar: String,
-  isActive: Boolean,
-  lastLogin: Date,
-  resetPasswordToken: String,
-  resetPasswordExpires: Date,
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Posts**
-
-```javascript
-{
-  _id: ObjectId,
-  title: String,
-  slug: String (unique),
-  content: Mixed (TipTap JSON),
-  excerpt: String,
-  status: String (draft | published | archived),
-  featuredImage: String,
-  author: ObjectId (ref: User),
-  categories: [ObjectId] (ref: Category),
-  tags: [String],
-  seoTitle: String,
-  seoDescription: String,
-  views: Number,
-  likes: Number,
-  publishedAt: Date,
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Pages**
-
-```javascript
-{
-  _id: ObjectId,
-  title: String,
-  slug: String (unique),
-  content: Mixed,
-  status: String (draft | published),
-  seoTitle: String,
-  seoDescription: String,
-  template: String,
-  parentPage: ObjectId (ref: Page),
-  order: Number,
-  isHomepage: Boolean,
-  isPrivacyPolicy: Boolean,
-  isTermsOfService: Boolean,
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Categories**
-
-```javascript
-{
-  _id: ObjectId,
-  name: String (unique),
-  slug: String (unique),
-  description: String,
-  parentCategory: ObjectId (ref: Category),
-  color: String,
-  order: Number,
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Media**
-
-```javascript
-{
-  _id: ObjectId,
-  fileName: String,
-  fileUrl: String,
-  fileType: String,
-  fileSize: Number,
-  publicId: String,
-  altText: String,
-  width: Number,
-  height: Number,
-  format: String,
-  uploadedBy: ObjectId (ref: User),
-  metadata: Mixed,
-  isOptimized: Boolean,
-  optimizedUrl: String,
-  thumbnailUrl: String,
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Settings**
-
-```javascript
-{
-  _id: ObjectId,
-  siteName: String,
-  siteDescription: String,
-  siteLogo: String,
-  siteFavicon: String,
-  siteUrl: String,
-  primaryColor: String,
-  secondaryColor: String,
-  accentColor: String,
-  fontFamily: String,
-  footerText: String,
-  navigationMenu: [NavigationItem],
-  homePageLayout: String,
-  postsPerPage: Number,
-  analyticsId: String,
-  googleSiteVerification: String,
-  enableComments: Boolean,
-  enableGdpr: Boolean,
-  enableAnalytics: Boolean,
-  maintenanceMode: Boolean,
-  maintenanceMessage: String,
-  customCss: String,
-  customJs: String,
-  customHead: String,
-  customFooter: String,
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-**Activity Logs**
-
-```javascript
-{
-  _id: ObjectId,
-  userId: ObjectId (ref: User),
-  action: String,
-  details: String,
-  ipAddress: String,
-  userAgent: String,
-  timestamp: Date,
-  metadata: Mixed,
-  severity: String (info | warning | error | critical),
-  createdAt: Date,
-  updatedAt: Date
-}
-```
-
-### Relationships
-
 ```mermaid
-erDiagram
-    User ||--o{ Post : "authors"
-    User ||--o{ Media : "uploads"
-    Post }o--o{ Category : "has"
-    Post ||--o{ Comment : "has"
-    Category ||--o{ Category : "parent"
-    Page ||--o{ Page : "parent"
-    User ||--o{ ActivityLog : "performs"
+flowchart LR
+    subgraph Browser
+        V[Visitor]
+        A[Editor or Admin]
+    end
+
+    W["website/<br/>Next.js 14<br/>server components"]
+    D["admin/<br/>React + Vite<br/>SPA"]
+    API["backend/<br/>Express + TypeScript<br/>/api"]
+    DB[("Postgres<br/>Neon or local")]
+    CDN["Cloudinary<br/>media"]
+    PY["python-services/<br/>FastAPI<br/>SEO and spam"]
+
+    V --> W
+    A --> D
+    W -- "server-side fetch, ISR" --> API
+    D -- "fetch with httpOnly cookie" --> API
+    API --> DB
+    API -- "upload and delete" --> CDN
+    API -. "optional" .-> PY
 ```
 
-## Testing
+The website never calls the API from the browser: pages are server components that fetch over the network and render HTML, so content is crawlable and the API stays off the client. The admin is a SPA because it is an application, not a document.
 
-### Coverage Goals
+---
 
-- **Unit tests**: 80% coverage minimum
-- **Integration tests**: 70% coverage minimum
-- **E2E tests**: critical user flows
+## Features
 
-### Running Tests
+**Content**
+- Posts with rich text (Tiptap), slugs, excerpts, tags, categories, featured image, reading time
+- Draft → published → archived, with `publishedAt` set on first publish and preserved afterwards
+- Pages for static content, same editor, separate collection
+- Media library backed by Cloudinary, with a picker inside the editor
+- Case-insensitive search over titles and body text, filters by status, category, author, tag and date
+
+**Auth and permissions**
+- Five roles as a weight hierarchy: `super_admin > admin > editor > author > viewer`
+- `authorize(['author'])` admits authors *and everything above them*, so route guards stay short
+- Authors can only edit their own posts; editors and admins can edit anyone's
+- Deactivating a user revokes access on their next request, not at token expiry
+
+**SEO**
+- Per-post meta title and description, Open Graph tags, canonical URLs
+- `GET /api/seo/sitemap.xml` and `GET /api/seo/robots.txt` generated from published content
+- Optional Python service scores readability and keyword usage, and flags spam
+
+**Security** — details and trade-offs in [SECURITY.md](SECURITY.md)
+- Passwords hashed with bcrypt (cost 12); JWT in an httpOnly cookie, never in `localStorage`
+- CSRF protection via an Origin allowlist on every state-changing request
+- Rich text sanitized with `sanitize-html` **on write and on read**
+- Helmet, HPP, rate limits (300 requests / 15 min, 10 logins / 15 min, 60 uploads / hour)
+- Every request body validated with Zod before it reaches a controller
+
+---
+
+## Quick start
+
+**Prerequisites:** Node 20+, Postgres 16 (or a Neon connection string), Python 3.12 for the optional service.
 
 ```bash
-npm run test               # Run all tests
-npm run test:coverage      # Run tests with coverage
-npm run test:backend       # Backend only
-npm run test:admin         # Admin only
-npm run test:website       # Website only
-npm run test:watch         # Watch mode
+git clone https://github.com/aldanedev-create/Corepress-Clone-wordpress.git
+cd Corepress-Clone-wordpress
+
+# 1. Database + API
+cd backend
+cp .env.example .env          # set DATABASE_URL, JWT_SECRET, SEED_*_PASSWORD
+npm install
+npm run db:migrate
+npm run db:seed               # 5 posts, 4 categories, 2 users
+npm run dev                   # http://localhost:5000
+
+# 2. Admin (new terminal)
+cd admin
+cp .env.example .env          # VITE_API_URL=/api, handled by the Vite proxy
+npm install
+npm run dev                   # http://localhost:5173
+
+# 3. Website (new terminal)
+cd website
+cp .env.example .env          # NEXT_PUBLIC_API_URL=http://localhost:5000/api
+npm install
+npm run dev                   # http://localhost:3000
+
+# 4. Optional: SEO service
+cd python-services
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload --port 8000
 ```
 
-### Example Test Cases
+Or with Docker: `docker compose up` starts Postgres, the API, both front ends and the Python service, and runs migrations on boot.
 
-**Authentication**
+> **JWT_SECRET is not optional.** In production the API refuses to start if it is missing, shorter than 32 characters, or still the example value. Generate one with `openssl rand -base64 48`.
 
-| ID | Test Case | Input | Expected Result |
-|---|---|---|---|
-| AUTH-01 | Register valid user | Name, email, password | 201 Created |
-| AUTH-02 | Register duplicate email | Existing email | 409 Conflict |
-| AUTH-03 | Login valid user | Correct credentials | 200 Success |
-| AUTH-04 | Login invalid password | Wrong password | 401 Unauthorized |
-| AUTH-05 | Token refresh | Valid refresh token | New access token |
+### Environment variables
 
-**Posts**
+| Variable | Where | Required | Notes |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | backend | yes | Use the **pooled** Neon string in serverless |
+| `JWT_SECRET` | backend | yes | 32+ chars, no default |
+| `CLIENT_URL` / `ADMIN_URL` | backend | yes | CORS and CSRF allowlist; no domains hardcoded |
+| `CLOUDINARY_*` | backend | for uploads | Cloud name, key, secret, folder |
+| `MAX_FILE_SIZE_MB` | backend | no | Default 4 — must stay under Vercel's 4.5 MB body limit |
+| `PYTHON_SERVICE_URL` | backend | no | Leave empty to disable the SEO service |
+| `VITE_API_URL` | admin | yes | `/api` in dev (proxy), full backend URL in production |
+| `NEXT_PUBLIC_API_URL` | website | yes | Include the `/api` suffix |
+| `NEXT_PUBLIC_SITE_URL` | website | yes | Canonical URL for metadata |
 
-| ID | Test Case | Input | Expected Result |
-|---|---|---|---|
-| POST-01 | Create post (author) | Valid post data | 201 Created |
-| POST-02 | Create post (viewer) | Valid post data | 403 Forbidden |
-| POST-03 | Get published posts | No filters | 200 Success |
-| POST-04 | Get post by slug | Existing slug | 200 Success |
-| POST-05 | Update post (author) | Valid update | 200 Success |
-| POST-06 | Delete post (author) | Own post | 200 Success |
+Full list with defaults: [`backend/.env.example`](backend/.env.example), [`admin/.env.example`](admin/.env.example), [`website/.env.example`](website/.env.example), [`python-services/.env.example`](python-services/.env.example).
+
+---
+
+## Tests
+
+```bash
+cd backend          && npm test        # 24 tests
+cd admin            && npm run lint && npm run type-check && npm run build
+cd website          && npm run build
+cd python-services  && pytest          # 16 tests
+```
+
+What the backend suite actually covers:
+
+| File | Tests | Covers |
+| --- | --- | --- |
+| `auth.test.ts` | 9 | Login, cookie issuance, wrong password, inactive user, logout |
+| `posts.test.ts` | 8 | CRUD, sanitization on write, pagination shape |
+| `rbac.test.ts` | 7 | Role hierarchy, ownership rules, 401 vs 403 |
+
+`docs/test-plan.md` lists what is deliberately untested (UI flows, Cloudinary, live Vercel behaviour) and why.
+
+---
 
 ## Deployment
 
-### Docker
+Three Vercel projects from one repository, plus a Neon database:
+
+1. **Neon** — create the database, copy the pooled connection string
+2. **Backend** (`backend/`, all routes → `api/index.ts`) — deploy first, then run migrations
+3. **Admin** (`admin/`) and **Website** (`website/`) — each needs the backend URL
+4. **Backend again** — update `CLIENT_URL` and `ADMIN_URL` to the deployed front-end URLs so CORS and the CSRF allowlist accept them
+
+The step-by-step version, including cookie behaviour across `*.vercel.app` subdomains and the post-deploy checklist, is in [docs/deployment-guide.md](docs/deployment-guide.md).
+
+---
+
+## Design decisions worth explaining
+
+**Cookies instead of bearer tokens.** A JWT in `localStorage` is readable by any injected script. The token here lives in an httpOnly cookie, so XSS cannot exfiltrate it. The cost is CSRF exposure, which is why every non-GET request checks `Origin` against an allowlist shared with the CORS config (`backend/src/middleware/security.ts`).
+
+**Sanitize on write *and* read.** Sanitizing only on write means a compromised or buggy write path silently persists script tags. Doing both is cheap and removes the class of bug (`backend/src/utils/sanitize.ts`).
+
+**Roles as weights, not sets.** `hasRole(userRole, ['admin'])` compares weights, so adding a role later does not require editing every route. The alternative — an explicit list per endpoint — reads fine until you add `super_admin` and forget twelve call sites.
+
+**Category counts as a grouped aggregate.** A correlated subquery returned `0` for every category because the column references were unqualified. It is now a single grouped count joined in, which is also faster than N subqueries.
+
+**HTML at the editor boundary.** Tiptap speaks ProseMirror JSON, but the API stores HTML — one representation, already sanitized, that the Next.js site can render without a renderer library. The editor serialises with `getHTML()` and the API validates a string.
+
+---
+
+## What I'd build next
+
+Honest list, roughly in the order I would do it:
+
+1. **Role-aware buttons, not just role-aware menus.** Sections are hidden by role, but individual actions (delete, publish) still assume the viewer can use them. The API rejects them correctly; the UI should not offer them.
+2. **Image variants.** Cloudinary can resize on delivery; the site currently requests the original.
+3. **Preview deployments.** Draft preview needs a signed preview URL and a Next.js draft mode toggle.
+4. **Optimistic concurrency.** Two editors saving the same post silently overwrite each other. An `updatedAt` check would surface it.
+5. **Audit log.** `activity_log` rows exist in the schema; nothing writes to them yet.
+6. **End-to-end tests.** Playwright against the real stack — the flows I tested by hand (create, publish, render) should be automated.
+
+---
+
+## Dev tooling (optional)
+
+I used [XERJ](https://xerj.org) as a local code index while working on this repository. Nothing in the build depends on it — skip this section unless you want semantic search over the codebase.
 
 ```bash
-docker-compose up -d       # Build and run
-docker-compose logs -f     # View logs
-docker-compose down        # Stop services
+curl -fsSL https://xerj.org/get | sh
+xerj --detach --insecure --embed-mode lexical --data-dir ~/xerj-data
+xerj autoindex .
+xerj search "where is the CSRF origin check"
 ```
 
-### Manual Deployment
+`--embed-mode lexical` keeps it offline and CPU-only; the neural embedder downloads model weights and is not needed for keyword-style lookups.
 
-**Backend (Render / Railway / DigitalOcean)**
+---
 
-```bash
-cd backend
-npm run build
-npm start
-```
-
-**Admin Dashboard (Vercel / Netlify)**
-
-```bash
-cd admin
-npm run build
-# Deploy the 'dist' folder
-```
-
-**Public Website (Vercel)**
-
-```bash
-cd website
-npm run build
-# Deploy to Vercel
-```
-
-**Python Services (Render / Railway)**
-
-```bash
-cd python-services
-pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-### Production Environment Variables
-
-```env
-# Backend
-NODE_ENV=production
-MONGODB_URI=your_production_mongodb_uri
-JWT_SECRET=your_secure_jwt_secret
-CLOUDINARY_CLOUD_NAME=your_cloudinary_name
-CLOUDINARY_API_KEY=your_cloudinary_api_key
-CLOUDINARY_API_SECRET=your_cloudinary_api_secret
-PYTHON_SERVICE_URL=https://python-services.yourdomain.com
-
-# Admin
-VITE_API_URL=https://api.yourdomain.com
-
-# Website
-NEXT_PUBLIC_API_URL=https://api.yourdomain.com
-NEXT_PUBLIC_SITE_URL=https://yourdomain.com
-
-# Python Services
-OPENAI_API_KEY=your_openai_api_key
-ENV=production
-```
-
-### Docker Compose Reference
-
-```yaml
-version: '3.8'
-
-services:
-  website:
-    build: ./website
-    ports:
-      - "3000:3000"
-    environment:
-      - NEXT_PUBLIC_API_URL=http://backend:5000/api
-      - NEXT_PUBLIC_PYTHON_URL=http://python-services:8000
-    depends_on:
-      - backend
-      - python-services
-
-  backend:
-    build: ./backend
-    ports:
-      - "5000:5000"
-    environment:
-      - MONGODB_URI=mongodb://mongodb:27017/corepress
-      - PYTHON_SERVICE_URL=http://python-services:8000
-    depends_on:
-      - mongodb
-
-  python-services:
-    build: ./python-services
-    ports:
-      - "8000:8000"
-    environment:
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - ENV=production
-    volumes:
-      - ./uploads:/app/uploads
-
-  mongodb:
-    image: mongo:7
-    ports:
-      - "27017:27017"
-    volumes:
-      - mongodb_data:/data/db
-
-volumes:
-  mongodb_data:
-```
-
-## Security
-
-### Authentication & Authorization
-
-- JWT-based authentication
-- Password hashing with bcrypt and salt rounds
-- Role-based access across five user roles
-- Secure token refresh mechanism
-
-### Data Protection
-
-- Input validation on all user inputs
-- Injection prevention via Mongoose ODM
-- XSS protection through input sanitization
-- File upload restrictions on type and size
-
-### Security Headers & Middleware
-
-- Helmet.js for security headers
-- Properly configured CORS
-- Rate limiting to prevent brute-force attacks
-- Token-based CSRF protection
-
-### Monitoring
-
-- Activity logging for all user actions
-- Error tracking (e.g. Sentry integration)
-- Performance monitoring (Web Vitals)
-- Regular security audits
-
-## Troubleshooting
-
-**MongoDB connection error**
-
-```bash
-# Check if MongoDB is running
-docker ps | grep mongodb
-# Or for a local installation
-ps aux | grep mongod
-```
-
-**Port already in use**
-
-```bash
-lsof -i :5000
-kill -9 PID
-```
-
-**OpenAI API key missing**
-
-```bash
-# Add your key to python-services/.env
-OPENAI_API_KEY=your_api_key_here
-```
-
-**Cloudinary configuration missing**
-
-```bash
-# Add credentials to backend/.env
-CLOUDINARY_CLOUD_NAME=your_cloudinary_name
-CLOUDINARY_API_KEY=your_cloudinary_api_key
-CLOUDINARY_API_SECRET=your_cloudinary_api_secret
-```
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/amazing-feature`
-3. Commit your changes: `git commit -m 'Add some amazing feature'`
-4. Push to the branch: `git push origin feature/amazing-feature`
-5. Open a Pull Request
-
-### Commit Convention
+## Repository layout
 
 ```
-feat: Add new feature
-fix: Fix bug
-docs: Update documentation
-style: Code style changes
-refactor: Code refactoring
-perf: Performance improvements
-test: Add tests
-chore: Maintenance tasks
+backend/            Express API
+  src/controllers/  request handlers
+  src/routes/       route tables + authorize() guards
+  src/db/           Drizzle schema, migrations, seed
+  src/middleware/   auth, roles, validation, security
+  src/__tests__/    Jest + Supertest
+  api/index.ts      Vercel serverless entry
+admin/              React admin (Vite)
+website/            Next.js public site
+python-services/    FastAPI SEO/spam service
+docs/               deployment guide, database design, test plan
 ```
 
-### Code Standards
+---
 
-- Use TypeScript for all code
-- Follow ESLint rules
-- Write tests for new features
-- Update documentation
-- Use meaningful variable names
+## Licence
 
-### Pull Request Checklist
-
-- [ ] Code follows style guidelines
-- [ ] Tests are included
-- [ ] Documentation is updated
-- [ ] No breaking changes without discussion
-- [ ] All tests pass
-
-## Roadmap
-
-**Phase 1: MVP** — Complete
-- User authentication with roles
-- Post and page management
-- Rich text editor
-- Media upload and management
-- Category and tag system
-- SEO optimization
-- Activity logging
-
-**Phase 2: Enhancement** — In progress
-- AI content generation
-- SEO analysis
-- Image optimization
-- Spam detection
-- Analytics dashboard
-
-**Phase 3: Advanced Features** — Planned
-- Plugin system
-- Theme marketplace
-- Drag-and-drop builder
-- Comment system
-- Newsletter system
-
-**Phase 4: Enterprise** — Planned
-- Multi-site support
-- E-commerce
-- Membership system
-- Backup and restore
-- API rate limiting
-
-## License
-
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
-
-## Acknowledgments
-
-- [Express.js](https://expressjs.com/) — web framework
-- [React](https://reactjs.org/) — UI library
-- [Next.js](https://nextjs.org/) — React framework
-- [MongoDB](https://www.mongodb.com/) — database
-- [TipTap](https://tiptap.dev/) — rich text editor
-- [Tailwind CSS](https://tailwindcss.com/) — CSS framework
-- [OpenAI](https://openai.com/) — AI services
-- [Cloudinary](https://cloudinary.com/) — media storage
-- [FastAPI](https://fastapi.tiangolo.com/) — Python API framework
-
-## Support
-
-- Issues: use the GitHub Issues tab on this repository
-- Documentation: see the `/docs` folder in this repository
+MIT — see [LICENSE](LICENSE). All application code was written for this project; third-party dependencies are used as published packages and listed in [NOTICE](NOTICE).
