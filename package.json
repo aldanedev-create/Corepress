@@ -1,0 +1,28 @@
+{
+  "name": "corepress",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CorePress - headless CMS monorepo (Express API + React admin + Next.js site + FastAPI SEO service)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "install:all": "npm install && npm --prefix backend install && npm --prefix admin install && npm --prefix website install",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:admin": "npm --prefix admin run dev",
+    "dev:website": "npm --prefix website run dev",
+    "dev:python": "cd python-services && uvicorn app.main:app --reload --port 8000",
+    "build": "npm run build:backend && npm run build:admin && npm run build:website",
+    "build:backend": "npm --prefix backend run build",
+    "build:admin": "npm --prefix admin run build",
+    "build:website": "npm --prefix website run build",
+    "type-check": "npm --prefix backend run type-check && npm --prefix admin run type-check && npm --prefix website run type-check",
+    "lint": "npm --prefix backend run lint && npm --prefix admin run lint && npm --prefix website run lint",
+    "test": "npm --prefix backend test && npm --prefix python test",
+    "db:generate": "npm --prefix backend run db:generate",
+    "db:migrate": "npm --prefix backend run db:migrate",
+    "db:seed": "npm --prefix backend run db:seed",
+    "db:studio": "npm --prefix backend run db:studio"
+  }
+}

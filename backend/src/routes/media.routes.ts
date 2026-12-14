@@ -1,141 +1,60 @@
-// backend/src/routes/media.routes.ts
 import { Router } from 'express';
-import { body, param, query } from 'express-validator';
+import { z } from 'zod';
 import {
-  getMedia,
-  getMediaById,
-  uploadMedia,
+  bulkDeleteMedia,
   deleteMedia,
+  getMedia,
+  getMediaStats,
+  listMedia,
+  listMediaQuerySchema,
   updateMedia,
-  bulkDeleteMedia
+  updateMediaSchema,
+  uploadMedia,
 } from '../controllers/media.controller';
-import { authenticate } from '../middleware/auth.middleware';
-import { authorize } from '../middleware/role.middleware';
-import { validate } from '../middleware/validate.middleware';
-import { upload } from '../middleware/upload.middleware';
+import { authenticate } from '../middleware/auth';
+import { authorize } from '../middleware/role';
+import { idParams, validate } from '../middleware/validate';
+import { upload } from '../middleware/upload';
+import { uploadLimiter } from '../middleware/security';
+import { asyncHandler } from '../utils/asyncHandler';
 
 const router = Router();
 
-// Validation rules
-const mediaIdValidation = [
-  param('id')
-    .isMongoId().withMessage('Invalid media ID')
-];
+router.use(authenticate);
 
-const updateMediaValidation = [
-  param('id')
-    .isMongoId().withMessage('Invalid media ID'),
-  body('fileName')
-    .optional()
-    .isString().withMessage('File name must be a string')
-    .trim()
-    .isLength({ max: 255 }).withMessage('File name cannot exceed 255 characters'),
-  body('altText')
-    .optional()
-    .isString().withMessage('Alt text must be a string')
-    .trim()
-    .isLength({ max: 200 }).withMessage('Alt text cannot exceed 200 characters')
-];
+router.get('/', validate(listMediaQuerySchema, 'query'), asyncHandler(listMedia));
+router.get('/stats', authorize(['editor']), asyncHandler(getMediaStats));
 
-const bulkDeleteValidation = [
-  body('ids')
-    .isArray().withMessage('IDs must be an array')
-    .notEmpty().withMessage('No media IDs provided'),
-  body('ids.*')
-    .isMongoId().withMessage('Invalid media ID')
-];
-
-const getMediaValidation = [
-  query('page')
-    .optional()
-    .isInt({ min: 1 }).withMessage('Page must be at least 1'),
-  query('limit')
-    .optional()
-    .isInt({ min: 1, max: 100 }).withMessage('Limit must be between 1 and 100'),
-  query('fileType')
-    .optional()
-    .isString().withMessage('File type must be a string')
-    .trim()
-];
-
-// Routes
-/**
- * @route GET /api/media
- * @desc Get all media with pagination
- * @access Private
- */
-router.get(
-  '/',
-  authenticate,
-  getMediaValidation,
-  validate,
-  getMedia
-);
-
-/**
- * @route GET /api/media/:id
- * @desc Get media by ID
- * @access Private
- */
-router.get(
-  '/:id',
-  authenticate,
-  mediaIdValidation,
-  validate,
-  getMediaById
-);
-
-/**
- * @route POST /api/media/upload
- * @desc Upload a media file
- * @access Private
- */
 router.post(
   '/upload',
-  authenticate,
+  authorize(['author']),
+  uploadLimiter,
   upload.single('file'),
-  uploadMedia
+  asyncHandler(uploadMedia)
 );
 
-/**
- * @route PUT /api/media/:id
- * @desc Update media metadata
- * @access Private
- */
-router.put(
-  '/:id',
-  authenticate,
-  updateMediaValidation,
-  validate,
-  updateMedia
-);
-
-/**
- * @route DELETE /api/media/:id
- * @desc Delete a media file
- * @access Private
- */
-router.delete(
-  '/:id',
-  authenticate,
-  authorize(['admin', 'editor']),
-  mediaIdValidation,
-  validate,
-  deleteMedia
-);
-
-/**
- * @route POST /api/media/bulk-delete
- * @desc Bulk delete media files
- * @access Private (Admin)
- */
 router.post(
   '/bulk-delete',
-  authenticate,
-  authorize(['admin']),
-  bulkDeleteValidation,
-  validate,
-  bulkDeleteMedia
+  authorize(['editor']),
+  validate(z.object({ ids: z.array(z.string().uuid()).min(1).max(50) })),
+  asyncHandler(bulkDeleteMedia)
+);
+
+router.get('/:id', validate(idParams, 'params'), asyncHandler(getMedia));
+
+router.put(
+  '/:id',
+  authorize(['author']),
+  validate(idParams, 'params'),
+  validate(updateMediaSchema),
+  asyncHandler(updateMedia)
+);
+
+router.delete(
+  '/:id',
+  authorize(['editor']),
+  validate(idParams, 'params'),
+  asyncHandler(deleteMedia)
 );
 
 export default router;

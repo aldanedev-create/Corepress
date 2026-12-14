@@ -1,326 +1,207 @@
-// backend/src/controllers/category.controller.ts
-import { Request, Response } from 'express';
-import { validationResult } from 'express-validator';
-import Category from '../models/Category';
-import Post from '../models/Post';
-import { createSlug } from '../utils/createSlug';
-import { apiResponse } from '../utils/apiResponse';
-import { ActivityLogService } from '../services/activity.service';
+import type { Request, Response } from 'express';
+import { asc, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { db } from '../db';
+import { categories, posts } from '../db/schema';
+import { created, ok } from '../utils/apiResponse';
+import { badRequest, notFound } from '../utils/errors';
+import { serializeCategory } from '../utils/serialize';
+import { slugify, uniqueSlug } from '../utils/slug';
+import { logActivity } from '../services/activity.service';
+import type { AuthenticatedRequest } from '../types/express';
 
-// Types
-interface CreateCategoryRequest {
-  name: string;
-  description?: string;
-  parentCategory?: string;
+export const createCategorySchema = z.object({
+  name: z.string().min(2).max(50),
+  description: z.string().max(500).optional(),
+  color: z
+    .string()
+    .regex(/^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/)
+    .optional(),
+  parentCategory: z.string().uuid().nullable().optional(),
+});
+
+export const updateCategorySchema = createCategorySchema.partial();
+
+export async function listCategories(_req: Request, res: Response): Promise<Response> {
+  const rows = await db
+    .select({
+      category: categories,
+      postCount: sql<number>`(
+        select count(*)::int from ${posts}
+        where ${posts.categoryId} = ${categories.id} and ${posts.status} = 'published'
+      )`,
+    })
+    .from(categories)
+    .orderBy(asc(categories.name));
+
+  return ok(res, rows.map((row) => serializeCategory(row.category, row.postCount)));
 }
 
-// Get all categories
-export const getCategories = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const { search, sortBy = 'name', sortOrder = 'asc' } = req.query;
-
-    // Build filter
-    const filter: any = {};
-    if (search) {
-      filter.name = { $regex: search, $options: 'i' };
-    }
-
-    // Sort
-    const sort: any = {};
-    sort[sortBy as string] = sortOrder === 'desc' ? -1 : 1;
-
-    // Get categories
-    const categories = await Category.find(filter)
-      .populate('parentCategory', 'name slug')
-      .sort(sort)
-      .lean();
-
-    // Get post count for each category
-    const categoriesWithCount = await Promise.all(
-      categories.map(async (category) => {
-        const postCount = await Post.countDocuments({
-          categories: category._id,
-          status: 'published'
-        });
-        return {
-          ...category,
-          postCount
-        };
-      })
-    );
-
-    return apiResponse.success(res, 'Categories retrieved successfully', categoriesWithCount);
-  } catch (error) {
-    console.error('Get categories error:', error);
-    return apiResponse.error(res, 'Failed to retrieve categories', 500);
-  }
-};
-
-// Get category by ID
-export const getCategoryById = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const { id } = req.params;
-
-    const category = await Category.findById(id)
-      .populate('parentCategory', 'name slug')
-      .lean();
-
-    if (!category) {
-      return apiResponse.error(res, 'Category not found', 404);
-    }
-
-    // Get post count
-    const postCount = await Post.countDocuments({
-      categories: category._id,
-      status: 'published'
-    });
-
-    return apiResponse.success(res, 'Category retrieved successfully', {
-      ...category,
-      postCount
-    });
-  } catch (error) {
-    console.error('Get category error:', error);
-    return apiResponse.error(res, 'Failed to retrieve category', 500);
-  }
-};
-
-// Get category by slug
-export const getCategoryBySlug = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const { slug } = req.params;
-
-    const category = await Category.findOne({ slug })
-      .populate('parentCategory', 'name slug')
-      .lean();
-
-    if (!category) {
-      return apiResponse.error(res, 'Category not found', 404);
-    }
-
-    // Get posts in this category
-    const posts = await Post.find({
-      categories: category._id,
-      status: 'published'
+export async function getCategory(req: Request, res: Response): Promise<Response> {
+  const [row] = await db
+    .select({
+      category: categories,
+      postCount: sql<number>`(
+        select count(*)::int from ${posts}
+        where ${posts.categoryId} = ${categories.id} and ${posts.status} = 'published'
+      )`,
     })
-      .populate('author', 'name email avatar')
-      .sort({ createdAt: -1 })
-      .limit(10)
-      .lean();
+    .from(categories)
+    .where(eq(categories.id, req.params.id as string))
+    .limit(1);
 
-    const postCount = await Post.countDocuments({
-      categories: category._id,
-      status: 'published'
-    });
+  if (!row) throw notFound('Category not found');
+  return ok(res, serializeCategory(row.category, row.postCount));
+}
 
-    return apiResponse.success(res, 'Category retrieved successfully', {
-      ...category,
-      posts,
-      postCount
+export async function getCategoryBySlug(req: Request, res: Response): Promise<Response> {
+  const [row] = await db
+    .select({
+      category: categories,
+      postCount: sql<number>`(
+        select count(*)::int from ${posts}
+        where ${posts.categoryId} = ${categories.id} and ${posts.status} = 'published'
+      )`,
+    })
+    .from(categories)
+    .where(eq(categories.slug, req.params.slug as string))
+    .limit(1);
+
+  if (!row) throw notFound('Category not found');
+  return ok(res, serializeCategory(row.category, row.postCount));
+}
+
+interface TreeNode {
+  id: string;
+  name: string;
+  slug: string;
+  color: string;
+  children: TreeNode[];
+}
+
+export async function getCategoryTree(_req: Request, res: Response): Promise<Response> {
+  const rows = await db.select().from(categories).orderBy(asc(categories.name));
+  const byId = new Map<string, TreeNode>();
+  const roots: TreeNode[] = [];
+
+  for (const row of rows) {
+    byId.set(row.id, {
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      color: row.color,
+      children: [],
     });
-  } catch (error) {
-    console.error('Get category by slug error:', error);
-    return apiResponse.error(res, 'Failed to retrieve category', 500);
   }
-};
 
-// Create category
-export const createCategory = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return apiResponse.error(res, 'Validation error', 400, errors.array());
+  for (const row of rows) {
+    const node = byId.get(row.id)!;
+    if (row.parentId && byId.has(row.parentId)) {
+      byId.get(row.parentId)!.children.push(node);
+    } else {
+      roots.push(node);
     }
+  }
 
-    const user = req.user;
-    if (!user) {
-      return apiResponse.error(res, 'User not authenticated', 401);
-    }
+  return ok(res, roots);
+}
 
-    // Check permission
-    if (!['admin', 'super_admin', 'editor'].includes(user.role)) {
-      return apiResponse.error(res, 'You do not have permission to create categories', 403);
-    }
+export async function createCategory(req: Request, res: Response): Promise<Response> {
+  const authReq = req as AuthenticatedRequest;
+  const input = req.body as z.infer<typeof createCategorySchema>;
 
-    const { name, description, parentCategory }: CreateCategoryRequest = req.body;
+  const slug = await uniqueSlug(slugify(input.name), async (candidate) => {
+    const [hit] = await db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(eq(categories.slug, candidate))
+      .limit(1);
+    return Boolean(hit);
+  });
 
-    // Generate slug
-    let slug = createSlug(name);
-    
-    // Check if slug exists
-    const existingCategory = await Category.findOne({ slug });
-    if (existingCategory) {
-      slug = `${slug}-${Date.now().toString().slice(-4)}`;
-    }
-
-    // Create category
-    const category = await Category.create({
-      name,
+  const [category] = await db
+    .insert(categories)
+    .values({
+      name: input.name,
       slug,
-      description: description || '',
-      parentCategory: parentCategory || null,
-      createdAt: new Date()
-    });
+      description: input.description ?? null,
+      color: input.color ?? '#2563eb',
+      parentId: input.parentCategory ?? null,
+    })
+    .returning();
 
-    // Log activity
-    await ActivityLogService.log({
-      userId: user.id,
-      action: 'CATEGORY_CREATE',
-      details: `User ${user.email} created category: ${name}`,
-      ipAddress: req.ip || req.socket.remoteAddress || 'unknown',
-      userAgent: req.headers['user-agent'] || 'unknown'
-    });
+  await logActivity({
+    userId: authReq.user.id,
+    action: 'category.create',
+    entityType: 'category',
+    entityId: category.id,
+    description: `Created category "${category.name}"`,
+    ipAddress: req.ip,
+  });
 
-    return apiResponse.success(res, 'Category created successfully', category, 201);
-  } catch (error) {
-    console.error('Create category error:', error);
-    return apiResponse.error(res, 'Failed to create category', 500);
+  return created(res, serializeCategory(category), 'Category created');
+}
+
+export async function updateCategory(req: Request, res: Response): Promise<Response> {
+  const authReq = req as AuthenticatedRequest;
+  const input = req.body as z.infer<typeof updateCategorySchema>;
+  const id = req.params.id as string;
+
+  if (input.parentCategory === id) throw badRequest('A category cannot be its own parent');
+
+  const [existing] = await db.select().from(categories).where(eq(categories.id, id)).limit(1);
+  if (!existing) throw notFound('Category not found');
+
+  const [category] = await db
+    .update(categories)
+    .set({
+      ...(input.name !== undefined ? { name: input.name, slug: slugify(input.name) } : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.color !== undefined ? { color: input.color } : {}),
+      ...(input.parentCategory !== undefined ? { parentId: input.parentCategory } : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(categories.id, id))
+    .returning();
+
+  await logActivity({
+    userId: authReq.user.id,
+    action: 'category.update',
+    entityType: 'category',
+    entityId: id,
+    description: `Updated category "${category.name}"`,
+    ipAddress: req.ip,
+  });
+
+  return ok(res, serializeCategory(category), 'Category updated');
+}
+
+export async function deleteCategory(req: Request, res: Response): Promise<Response> {
+  const authReq = req as AuthenticatedRequest;
+  const id = req.params.id as string;
+
+  const [existing] = await db.select().from(categories).where(eq(categories.id, id)).limit(1);
+  if (!existing) throw notFound('Category not found');
+
+  const [{ count }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(posts)
+    .where(eq(posts.categoryId, id));
+
+  if (count > 0) {
+    throw badRequest(`Category still has ${count} post(s). Move them first.`);
   }
-};
 
-// Update category
-export const updateCategory = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return apiResponse.error(res, 'Validation error', 400, errors.array());
-    }
+  await db.delete(categories).where(eq(categories.id, id));
 
-    const { id } = req.params;
-    const user = req.user;
-    if (!user) {
-      return apiResponse.error(res, 'User not authenticated', 401);
-    }
+  await logActivity({
+    userId: authReq.user.id,
+    action: 'category.delete',
+    entityType: 'category',
+    entityId: id,
+    description: `Deleted category "${existing.name}"`,
+    ipAddress: req.ip,
+  });
 
-    // Check permission
-    if (!['admin', 'super_admin', 'editor'].includes(user.role)) {
-      return apiResponse.error(res, 'You do not have permission to update categories', 403);
-    }
-
-    // Find category
-    const category = await Category.findById(id);
-    if (!category) {
-      return apiResponse.error(res, 'Category not found', 404);
-    }
-
-    const { name, description, parentCategory } = req.body;
-
-    // Update slug if name changed
-    let slug = category.slug;
-    if (name && name !== category.name) {
-      slug = createSlug(name);
-      // Check if new slug exists
-      const existingCategory = await Category.findOne({ slug, _id: { $ne: id } });
-      if (existingCategory) {
-        slug = `${slug}-${Date.now().toString().slice(-4)}`;
-      }
-    }
-
-    // Update category
-    const updateData: any = {
-      name: name || category.name,
-      slug,
-      description: description || category.description,
-      parentCategory: parentCategory !== undefined ? parentCategory : category.parentCategory
-    };
-
-    const updatedCategory = await Category.findByIdAndUpdate(
-      id,
-      updateData,
-      { new: true }
-    );
-
-    // Log activity
-    await ActivityLogService.log({
-      userId: user.id,
-      action: 'CATEGORY_UPDATE',
-      details: `User ${user.email} updated category: ${category.name}`,
-      ipAddress: req.ip || req.socket.remoteAddress || 'unknown',
-      userAgent: req.headers['user-agent'] || 'unknown'
-    });
-
-    return apiResponse.success(res, 'Category updated successfully', updatedCategory);
-  } catch (error) {
-    console.error('Update category error:', error);
-    return apiResponse.error(res, 'Failed to update category', 500);
-  }
-};
-
-// Delete category
-export const deleteCategory = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const { id } = req.params;
-    const user = req.user;
-    if (!user) {
-      return apiResponse.error(res, 'User not authenticated', 401);
-    }
-
-    // Check permission
-    if (!['admin', 'super_admin'].includes(user.role)) {
-      return apiResponse.error(res, 'You do not have permission to delete categories', 403);
-    }
-
-    // Find category
-    const category = await Category.findById(id);
-    if (!category) {
-      return apiResponse.error(res, 'Category not found', 404);
-    }
-
-    // Check if category has posts
-    const postCount = await Post.countDocuments({ categories: id });
-    if (postCount > 0) {
-      return apiResponse.error(res, `Cannot delete category with ${postCount} posts. Remove posts first or reassign them.`, 400);
-    }
-
-    // Check if category has subcategories
-    const subCategoryCount = await Category.countDocuments({ parentCategory: id });
-    if (subCategoryCount > 0) {
-      return apiResponse.error(res, `Cannot delete category with ${subCategoryCount} subcategories. Delete subcategories first.`, 400);
-    }
-
-    // Delete category
-    await Category.findByIdAndDelete(id);
-
-    // Log activity
-    await ActivityLogService.log({
-      userId: user.id,
-      action: 'CATEGORY_DELETE',
-      details: `User ${user.email} deleted category: ${category.name}`,
-      ipAddress: req.ip || req.socket.remoteAddress || 'unknown',
-      userAgent: req.headers['user-agent'] || 'unknown'
-    });
-
-    return apiResponse.success(res, 'Category deleted successfully');
-  } catch (error) {
-    console.error('Delete category error:', error);
-    return apiResponse.error(res, 'Failed to delete category', 500);
-  }
-};
-
-// Get category tree (hierarchy)
-export const getCategoryTree = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    // Get all categories
-    const categories = await Category.find().lean();
-
-    // Build tree
-    const buildTree = (parentId: string | null = null): any[] => {
-      const children = categories.filter(cat => 
-        cat.parentCategory?.toString() === parentId?.toString() || 
-        (!cat.parentCategory && !parentId)
-      );
-
-      return children.map(cat => ({
-        ...cat,
-        children: buildTree(cat._id.toString())
-      }));
-    };
-
-    const tree = buildTree(null);
-
-    return apiResponse.success(res, 'Category tree retrieved successfully', tree);
-  } catch (error) {
-    console.error('Get category tree error:', error);
-    return apiResponse.error(res, 'Failed to retrieve category tree', 500);
-  }
-};
+  return ok(res, { id }, 'Category deleted');
+}

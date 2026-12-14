@@ -1,145 +1,67 @@
-// backend/src/config/env.ts
-import dotenv from 'dotenv';
-import path from 'path';
+import 'dotenv/config';
+import { z } from 'zod';
 
-// Load environment variables
-dotenv.config({ path: path.join(__dirname, '../../.env') });
+/**
+ * Every value the API depends on is parsed here, once, at startup.
+ * Failures are fatal in production: a misconfigured deploy should never
+ * boot with a fallback JWT secret.
+ */
+const isProduction = process.env.NODE_ENV === 'production';
 
-// Define environment variable types
-interface EnvConfig {
-  // Server
-  NODE_ENV: 'development' | 'production' | 'test';
-  PORT: number;
-  API_URL: string;
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(5000),
 
-  // Database
-  MONGODB_URI: string;
-  MONGODB_DB_NAME: string;
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required (Neon pooled connection string)'),
 
-  // Authentication
-  JWT_SECRET: string;
-  JWT_EXPIRES_IN: string;
-  BCRYPT_SALT_ROUNDS: number;
+  JWT_SECRET: z.string().min(1, 'JWT_SECRET is required'),
+  JWT_EXPIRES_IN: z.string().default('7d'),
+  COOKIE_DOMAIN: z.string().optional(),
 
-  // Cloudinary (Media Storage)
-  CLOUDINARY_CLOUD_NAME: string;
-  CLOUDINARY_API_KEY: string;
-  CLOUDINARY_API_SECRET: string;
+  CLIENT_URL: z.string().url().default('http://localhost:3000'),
+  ADMIN_URL: z.string().url().default('http://localhost:5173'),
 
-  // Python Services
-  PYTHON_SERVICE_URL: string;
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
+  CLOUDINARY_FOLDER: z.string().default('corepress'),
 
-  // CORS
-  CLIENT_URL: string;
-  ADMIN_URL: string;
+  MAX_FILE_SIZE_MB: z.coerce.number().positive().max(4.5).default(4),
 
-  // Rate Limiting
-  RATE_LIMIT_WINDOW_MS: number;
-  RATE_LIMIT_MAX_REQUESTS: number;
+  PYTHON_SERVICE_URL: z.string().url().optional().or(z.literal('')),
 
-  // File Upload
-  MAX_FILE_SIZE_MB: number;
-  ALLOWED_FILE_TYPES: string[];
+  SEED_ADMIN_EMAIL: z.string().email().default('admin@corepress.dev'),
+  SEED_ADMIN_PASSWORD: z.string().optional(),
+  SEED_DEMO_EMAIL: z.string().email().default('demo@corepress.dev'),
+  SEED_DEMO_PASSWORD: z.string().optional(),
+});
+
+const parsed = schema.safeParse(process.env);
+
+if (!parsed.success) {
+  const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
+  console.error(`Invalid environment configuration:\n${issues.join('\n')}`);
+  throw new Error('Invalid environment configuration');
 }
 
-// Validation function for required environment variables
-const validateEnv = (): void => {
-  const requiredVars: (keyof EnvConfig)[] = [
-    'NODE_ENV',
-    'PORT',
-    'MONGODB_URI',
-    'JWT_SECRET',
-    'CLOUDINARY_CLOUD_NAME',
-    'CLOUDINARY_API_KEY',
-    'CLOUDINARY_API_SECRET'
-  ];
+const raw = parsed.data;
 
-  const missingVars = requiredVars.filter(
-    (varName) => !process.env[varName]
-  );
-
-  if (missingVars.length > 0) {
-    throw new Error(
-      `Missing required environment variables: ${missingVars.join(', ')}`
-    );
+if (isProduction) {
+  if (raw.JWT_SECRET.length < 32) {
+    throw new Error('JWT_SECRET must be at least 32 characters in production');
   }
+  if (raw.JWT_SECRET === 'replace-with-a-long-random-string') {
+    throw new Error('JWT_SECRET still has its example value; refusing to start in production');
+  }
+}
+
+export const env = {
+  ...raw,
+  isProduction,
+  isTest: raw.NODE_ENV === 'test',
+  pythonServiceUrl: raw.PYTHON_SERVICE_URL || null,
+  corsOrigins: [raw.CLIENT_URL, raw.ADMIN_URL].filter(Boolean),
+  cookieName: 'corepress_token',
 };
 
-// Validate environment variables
-validateEnv();
-
-// Configuration object with defaults
-const config: EnvConfig = {
-  // Server
-  NODE_ENV: (process.env.NODE_ENV as 'development' | 'production' | 'test') || 'development',
-  PORT: parseInt(process.env.PORT || '5000', 10),
-  API_URL: process.env.API_URL || 'http://localhost:5000',
-
-  // Database
-  MONGODB_URI: process.env.MONGODB_URI || 'mongodb://localhost:27017',
-  MONGODB_DB_NAME: process.env.MONGODB_DB_NAME || 'corepress_db',
-
-  // Authentication
-  JWT_SECRET: process.env.JWT_SECRET || 'default_secret_change_in_production',
-  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
-  BCRYPT_SALT_ROUNDS: parseInt(process.env.BCRYPT_SALT_ROUNDS || '12', 10),
-
-  // Cloudinary
-  CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME || '',
-  CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY || '',
-  CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET || '',
-
-  // Python Services
-  PYTHON_SERVICE_URL: process.env.PYTHON_SERVICE_URL || 'http://localhost:8000',
-
-  // CORS
-  CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:3000',
-  ADMIN_URL: process.env.ADMIN_URL || 'http://localhost:5173',
-
-  // Rate Limiting
-  RATE_LIMIT_WINDOW_MS: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000', 10), // 15 minutes
-  RATE_LIMIT_MAX_REQUESTS: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || '100', 10),
-
-  // File Upload
-  MAX_FILE_SIZE_MB: parseInt(process.env.MAX_FILE_SIZE_MB || '10', 10),
-  ALLOWED_FILE_TYPES: process.env.ALLOWED_FILE_TYPES?.split(',') || [
-    'image/jpeg',
-    'image/png',
-    'image/gif',
-    'image/webp',
-    'image/svg+xml',
-    'video/mp4',
-    'video/webm',
-    'application/pdf'
-  ]
-};
-
-// Export configuration
-export default config;
-
-// Type-safe environment variables
-export const {
-  NODE_ENV,
-  PORT,
-  API_URL,
-  MONGODB_URI,
-  MONGODB_DB_NAME,
-  JWT_SECRET,
-  JWT_EXPIRES_IN,
-  BCRYPT_SALT_ROUNDS,
-  CLOUDINARY_CLOUD_NAME,
-  CLOUDINARY_API_KEY,
-  CLOUDINARY_API_SECRET,
-  PYTHON_SERVICE_URL,
-  CLIENT_URL,
-  ADMIN_URL,
-  RATE_LIMIT_WINDOW_MS,
-  RATE_LIMIT_MAX_REQUESTS,
-  MAX_FILE_SIZE_MB,
-  ALLOWED_FILE_TYPES
-} = config;
-
-// Helper function to check if in development mode
-export const isDevelopment = NODE_ENV === 'development';
-export const isProduction = NODE_ENV === 'production';
-export const isTest = NODE_ENV === 'test';
+export type Env = typeof env;

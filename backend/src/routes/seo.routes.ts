@@ -1,121 +1,45 @@
-// backend/src/routes/seo.routes.ts
 import { Router } from 'express';
-import { body, param } from 'express-validator';
 import {
-  analyzeSEO,
-  generatePostSEO,
-  generateSitemap,
-  generateRobotsTxt,
-  validateSEO
+  analyze,
+  analyzeSchema,
+  generatePostSeo,
+  robots,
+  sitemap,
+  validateSeo,
+  validateSeoSchema,
 } from '../controllers/seo.controller';
-import { authenticate } from '../middleware/auth.middleware';
-import { authorize } from '../middleware/role.middleware';
-import { validate } from '../middleware/validate.middleware';
+import { authenticate } from '../middleware/auth';
+import { authorize } from '../middleware/role';
+import { idParams, validate } from '../middleware/validate';
+import { asyncHandler } from '../utils/asyncHandler';
 
 const router = Router();
 
-// Validation rules
-const analyzeSEOValidation = [
-  body('content')
-    .notEmpty().withMessage('Content is required')
-    .isString().withMessage('Content must be a string'),
-  body('title')
-    .notEmpty().withMessage('Title is required')
-    .isString().withMessage('Title must be a string')
-    .trim(),
-  body('keywords')
-    .optional()
-    .isArray().withMessage('Keywords must be an array'),
-  body('keywords.*')
-    .optional()
-    .isString().withMessage('Keywords must be strings')
-    .trim()
-];
-
-const generatePostSEOValidation = [
-  param('id')
-    .isMongoId().withMessage('Invalid post ID')
-];
-
-const validateSEOValidation = [
-  body('seoTitle')
-    .optional()
-    .isString().withMessage('SEO title must be a string')
-    .trim(),
-  body('seoDescription')
-    .optional()
-    .isString().withMessage('SEO description must be a string')
-    .trim(),
-  body('keywords')
-    .optional()
-    .isArray().withMessage('Keywords must be an array'),
-  body('keywords.*')
-    .optional()
-    .isString().withMessage('Keywords must be strings')
-    .trim()
-];
-
-// Routes
-/**
- * @route POST /api/seo/analyze
- * @desc Analyze SEO for content
- * @access Private
- */
 router.post(
   '/analyze',
   authenticate,
-  authorize(['admin', 'editor']),
-  analyzeSEOValidation,
-  validate,
-  analyzeSEO
+  authorize(['author']),
+  validate(analyzeSchema),
+  asyncHandler(analyze)
 );
 
-/**
- * @route POST /api/seo/validate
- * @desc Validate SEO metadata
- * @access Private
- */
 router.post(
   '/validate',
   authenticate,
-  authorize(['admin', 'editor']),
-  validateSEOValidation,
-  validate,
-  validateSEO
+  authorize(['author']),
+  validate(validateSeoSchema),
+  asyncHandler(validateSeo)
 );
 
-/**
- * @route GET /api/seo/post/:id
- * @desc Generate SEO metadata for a post
- * @access Private
- */
 router.get(
   '/post/:id',
   authenticate,
-  authorize(['admin', 'editor']),
-  generatePostSEOValidation,
-  validate,
-  generatePostSEO
+  authorize(['author']),
+  validate(idParams, 'params'),
+  asyncHandler(generatePostSeo)
 );
 
-/**
- * @route GET /api/seo/sitemap.xml
- * @desc Generate sitemap
- * @access Public
- */
-router.get(
-  '/sitemap.xml',
-  generateSitemap
-);
-
-/**
- * @route GET /api/seo/robots.txt
- * @desc Generate robots.txt
- * @access Public
- */
-router.get(
-  '/robots.txt',
-  generateRobotsTxt
-);
+router.get('/sitemap.xml', asyncHandler(sitemap));
+router.get('/robots.txt', asyncHandler(robots));
 
 export default router;

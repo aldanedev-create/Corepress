@@ -1,17 +1,11 @@
-// backend/src/app.ts
-import express, { Express, Request, Response, NextFunction } from 'express';
+import express, { type Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
-import rateLimit from 'express-rate-limit';
-import morgan from 'morgan';
-import path from 'path';
 import cookieParser from 'cookie-parser';
 import hpp from 'hpp';
-import xss from 'xss-clean';
-import mongoSanitize from 'express-mongo-sanitize';
+import morgan from 'morgan';
 
-// Import routes
 import authRoutes from './routes/auth.routes';
 import postRoutes from './routes/post.routes';
 import pageRoutes from './routes/page.routes';
@@ -19,159 +13,104 @@ import mediaRoutes from './routes/media.routes';
 import categoryRoutes from './routes/category.routes';
 import settingRoutes from './routes/setting.routes';
 import seoRoutes from './routes/seo.routes';
+import userRoutes from './routes/user.routes';
+import { health, stats } from './controllers/health.controller';
+import { errorHandler, notFoundHandler, requestLogger } from './middleware/error';
+import { apiLimiter, csrfOriginCheck } from './middleware/security';
+import { env } from './config/env';
+import { asyncHandler } from './utils/asyncHandler';
+import { authenticate } from './middleware/auth';
+import { authorize } from './middleware/role';
 
-// Import middleware
-import { errorHandler, notFound, requestLogger } from './middleware/error.middleware';
+export function createApp(): Express {
+  const app = express();
 
-// Import config
-import { NODE_ENV, PORT, CLIENT_URL, ADMIN_URL } from './config/env';
+  // Vercel terminates TLS in front of the function.
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
 
-// Create Express app
-const app: Express = express();
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          // No 'unsafe-eval': nothing in this API evaluates strings as code.
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'"],
+          imgSrc: ["'self'", 'data:', 'https:'],
+          connectSrc: ["'self'", ...env.corsOrigins],
+          fontSrc: ["'self'", 'https:', 'data:'],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          upgradeInsecureRequests: env.isProduction ? [] : null,
+        },
+      },
+      crossOriginEmbedderPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      hsts: env.isProduction ? { maxAge: 31536000, includeSubDomains: true } : false,
+    })
+  );
 
-// Trust proxy (for rate limiting behind reverse proxy)
-app.set('trust proxy', 1);
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        if (env.corsOrigins.includes(origin)) return callback(null, true);
+        return callback(new Error(`Origin ${origin} is not allowed`));
+      },
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
+      exposedHeaders: ['X-Total-Count'],
+      maxAge: 600,
+    })
+  );
 
-// Security middleware
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", "data:", "https:"],
-      connectSrc: ["'self'", "https:"],
-      fontSrc: ["'self'", "https:", "data:"],
-      objectSrc: ["'none'"],
-      mediaSrc: ["'self'"],
-      frameSrc: ["'none'"],
-      upgradeInsecureRequests: []
-    }
-  },
-  crossOriginEmbedderPolicy: false,
-  crossOriginResourcePolicy: { policy: 'cross-origin' }
-}));
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+  app.use(cookieParser());
+  app.use(hpp());
+  app.use(compression());
 
-// CORS configuration
-const corsOptions = {
-  origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
-    const allowedOrigins = [
-      CLIENT_URL,
-      ADMIN_URL,
-      'http://localhost:3000',
-      'http://localhost:5173',
-      'https://corepress-cms.com',
-      'https://admin.corepress-cms.com'
-    ];
-    
-    // Allow requests with no origin (like mobile apps or curl requests)
-    if (!origin) return callback(null, true);
-    
-    if (allowedOrigins.indexOf(origin) !== -1 || NODE_ENV === 'development') {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
-    }
-  },
-  credentials: true,
-  optionsSuccessStatus: 200,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
-  exposedHeaders: ['X-Total-Count', 'X-Pagination']
-};
-
-app.use(cors(corsOptions));
-
-// Request parsing middleware
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-app.use(cookieParser());
-
-// Data sanitization against XSS
-app.use(xss());
-
-// Data sanitization against NoSQL injection
-app.use(mongoSanitize());
-
-// Prevent parameter pollution
-app.use(hpp({
-  whitelist: [
-    'page', 'limit', 'sort', 'order', 'search',
-    'category', 'tag', 'author', 'status'
-  ]
-}));
-
-// Compression middleware
-app.use(compression());
-
-// Rate limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per windowMs
-  message: 'Too many requests from this IP, please try again later.',
-  standardHeaders: true,
-  legacyHeaders: false,
-  skipSuccessfulRequests: false,
-  keyGenerator: (req: Request) => {
-    return req.ip || req.socket.remoteAddress || 'unknown';
+  if (!env.isTest) {
+    app.use(morgan(env.isProduction ? 'combined' : 'dev'));
   }
-});
+  app.use(requestLogger);
 
-// Apply rate limiting to all routes except specific ones
-app.use('/api', (req, res, next) => {
-  // Skip rate limiting for health check
-  if (req.path === '/api/health') {
-    return next();
-  }
-  limiter(req, res, next);
-});
+  // Cookie auth + cross-site cookies require this origin check on writes.
+  app.use(csrfOriginCheck);
 
-// Logging middleware
-if (NODE_ENV === 'development') {
-  app.use(morgan('dev'));
-} else {
-  app.use(morgan('combined'));
+  app.get('/api/health', asyncHandler(health));
+  app.get('/api/stats', authenticate, authorize(['author']), asyncHandler(stats));
+
+  app.use('/api', apiLimiter);
+
+  app.use('/api/auth', authRoutes);
+  app.use('/api/posts', postRoutes);
+  app.use('/api/pages', pageRoutes);
+  app.use('/api/media', mediaRoutes);
+  app.use('/api/categories', categoryRoutes);
+  app.use('/api/settings', settingRoutes);
+  app.use('/api/seo', seoRoutes);
+  app.use('/api/users', userRoutes);
+
+  app.get('/api', (_req, res) => {
+    res.json({
+      success: true,
+      message: 'CorePress API',
+      data: { version: '1.0.0', health: '/api/health' },
+      timestamp: new Date().toISOString(),
+      statusCode: 200,
+    });
+  });
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
 }
 
-// Custom request logger
-app.use(requestLogger);
-
-// Serve static files
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
-
-// Health check endpoint
-app.get('/api/health', (req: Request, res: Response) => {
-  res.status(200).json({
-    status: 'success',
-    message: 'Server is running',
-    timestamp: new Date().toISOString(),
-    environment: NODE_ENV
-  });
-});
-
-// API routes
-app.use('/api/auth', authRoutes);
-app.use('/api/posts', postRoutes);
-app.use('/api/pages', pageRoutes);
-app.use('/api/media', mediaRoutes);
-app.use('/api/categories', categoryRoutes);
-app.use('/api/settings', settingRoutes);
-app.use('/api/seo', seoRoutes);
-
-// API version info
-app.get('/api', (req: Request, res: Response) => {
-  res.status(200).json({
-    name: 'CorePress CMS API',
-    version: '1.0.0',
-    status: 'active',
-    documentation: '/api/docs'
-  });
-});
-
-// 404 Not Found handler
-app.use(notFound);
-
-// Global error handler
-app.use(errorHandler);
-
+export const app = createApp();
 export default app;

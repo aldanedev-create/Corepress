@@ -1,510 +1,413 @@
-// backend/src/controllers/post.controller.ts
-import { Request, Response } from 'express';
-import { validationResult } from 'express-validator';
-import Post from '../models/Post';
-import { createSlug } from '../utils/createSlug';
-import { apiResponse } from '../utils/apiResponse';
-import { ActivityLogService } from '../services/activity.service';
+import type { Request, Response } from 'express';
+import { and, desc, eq, gte, ilike, inArray, lte, ne, or, sql, type SQL } from 'drizzle-orm';
+import { z } from 'zod';
+import { db } from '../db';
+import { categories, posts, users } from '../db/schema';
+import { created, ok, paginated } from '../utils/apiResponse';
+import { badRequest, forbidden, notFound } from '../utils/errors';
+import { serializePost } from '../utils/serialize';
+import { readingTimeMinutes, plainTextExcerpt, slugify, uniqueSlug } from '../utils/slug';
+import { sanitizeRichText } from '../utils/sanitize';
+import { canEditOwnResource, hasRole, type Role } from '../middleware/role';
+import { logActivity } from '../services/activity.service';
+import type { AuthenticatedRequest } from '../types/express';
 
-// Types
-interface CreatePostRequest {
-  title: string;
-  content: any; // Rich text content from TipTap
-  excerpt?: string;
-  status: 'draft' | 'published';
-  featuredImage?: string;
-  categories: string[];
-  tags: string[];
-  seoTitle?: string;
-  seoDescription?: string;
+export const createPostSchema = z.object({
+  title: z.string().min(3).max(200),
+  content: z.string().min(1),
+  slug: z.string().min(1).max(200).optional(),
+  excerpt: z.string().max(500).optional(),
+  status: z.enum(['draft', 'published', 'archived']).optional(),
+  featuredImage: z.string().url().optional().or(z.literal('')),
+  categoryId: z.string().uuid().nullable().optional(),
+  tags: z.array(z.string().max(40)).max(20).optional(),
+  seoTitle: z.string().max(60).optional(),
+  seoDescription: z.string().max(160).optional(),
+});
+
+export const updatePostSchema = createPostSchema.partial();
+
+export const listPostsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+  status: z.enum(['draft', 'published', 'archived']).optional(),
+  category: z.string().optional(),
+  author: z.string().uuid().optional(),
+  search: z.string().max(200).optional(),
+  tag: z.string().max(40).optional(),
+  sortBy: z.enum(['createdAt', 'updatedAt', 'publishedAt', 'title', 'views']).default('createdAt'),
+  sortOrder: z.enum(['asc', 'desc']).default('desc'),
+  startDate: z.string().datetime().optional(),
+  endDate: z.string().datetime().optional(),
+});
+
+const selectPost = {
+  post: posts,
+  author: {
+    id: users.id,
+    name: users.name,
+    email: users.email,
+    avatar: users.avatar,
+  },
+  category: categories,
+};
+
+function buildFilters(query: z.infer<typeof listPostsQuerySchema>, viewerRole?: Role): SQL[] {
+  const filters: SQL[] = [];
+
+  // Anonymous and low-privilege readers only ever see published content.
+  const canSeeDrafts = viewerRole ? hasRole(viewerRole, ['author']) : false;
+  if (query.status) {
+    if (!canSeeDrafts && query.status !== 'published') {
+      filters.push(eq(posts.status, 'published'));
+    } else {
+      filters.push(eq(posts.status, query.status));
+    }
+  } else if (!canSeeDrafts) {
+    filters.push(eq(posts.status, 'published'));
+  }
+
+  if (query.category) {
+    filters.push(
+      sql`(${categories.slug} = ${query.category} or ${posts.categoryId}::text = ${query.category})`
+    );
+  }
+  if (query.author) filters.push(eq(posts.authorId, query.author));
+  if (query.tag) filters.push(sql`${query.tag} = any(${posts.tags})`);
+  if (query.search) {
+    filters.push(
+      or(ilike(posts.title, `%${query.search}%`), ilike(posts.content, `%${query.search}%`))!
+    );
+  }
+  if (query.startDate) filters.push(gte(posts.createdAt, new Date(query.startDate)));
+  if (query.endDate) filters.push(lte(posts.createdAt, new Date(query.endDate)));
+
+  return filters;
 }
 
-// Get all posts with pagination
-export const getPosts = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const {
-      page = 1,
-      limit = 10,
-      status,
-      category,
-      author,
-      search,
-      sortBy = 'createdAt',
-      sortOrder = 'desc'
-    } = req.query;
+export async function listPosts(req: Request, res: Response): Promise<Response> {
+  const query = req.query as unknown as z.infer<typeof listPostsQuerySchema>;
+  const filters = buildFilters(query, req.user?.role as Role | undefined);
+  const where = filters.length ? and(...filters) : undefined;
 
-    const pageNumber = parseInt(page as string, 10);
-    const limitNumber = parseInt(limit as string, 10);
-    const skip = (pageNumber - 1) * limitNumber;
+  const sortColumn = {
+    createdAt: posts.createdAt,
+    updatedAt: posts.updatedAt,
+    publishedAt: posts.publishedAt,
+    title: posts.title,
+    views: posts.views,
+  }[query.sortBy];
 
-    // Build filter
-    const filter: any = {};
-    
-    if (status) {
-      filter.status = status;
-    } else {
-      // Default: show published posts
-      filter.status = 'published';
+  const rows = await db
+    .select(selectPost)
+    .from(posts)
+    .leftJoin(users, eq(posts.authorId, users.id))
+    .leftJoin(categories, eq(posts.categoryId, categories.id))
+    .where(where)
+    .orderBy(query.sortOrder === 'asc' ? sortColumn : desc(sortColumn))
+    .limit(query.limit)
+    .offset((query.page - 1) * query.limit);
+
+  const [{ count }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(posts)
+    .leftJoin(categories, eq(posts.categoryId, categories.id))
+    .where(where);
+
+  return paginated(
+    res,
+    rows.map((row) => serializePost(row.post, row.author?.id ? row.author : null, row.category)),
+    count,
+    query.page,
+    query.limit
+  );
+}
+
+export async function getPost(req: Request, res: Response): Promise<Response> {
+  const [row] = await db
+    .select(selectPost)
+    .from(posts)
+    .leftJoin(users, eq(posts.authorId, users.id))
+    .leftJoin(categories, eq(posts.categoryId, categories.id))
+    .where(eq(posts.id, req.params.id as string))
+    .limit(1);
+
+  if (!row) throw notFound('Post not found');
+  if (row.post.status !== 'published' && !req.user) throw notFound('Post not found');
+
+  // Fire-and-forget view counter; a failed update must not fail the read.
+  void db
+    .update(posts)
+    .set({ views: sql`${posts.views} + 1` })
+    .where(eq(posts.id, row.post.id))
+    .catch(() => undefined);
+
+  return ok(res, serializePost(row.post, row.author?.id ? row.author : null, row.category));
+}
+
+export async function getPostBySlug(req: Request, res: Response): Promise<Response> {
+  const [row] = await db
+    .select(selectPost)
+    .from(posts)
+    .leftJoin(users, eq(posts.authorId, users.id))
+    .leftJoin(categories, eq(posts.categoryId, categories.id))
+    .where(eq(posts.slug, req.params.slug as string))
+    .limit(1);
+
+  if (!row) throw notFound('Post not found');
+  if (row.post.status !== 'published' && !req.user) throw notFound('Post not found');
+
+  return ok(res, serializePost(row.post, row.author?.id ? row.author : null, row.category));
+}
+
+export async function createPost(req: Request, res: Response): Promise<Response> {
+  const authReq = req as AuthenticatedRequest;
+  const input = req.body as z.infer<typeof createPostSchema>;
+
+  const content = sanitizeRichText(input.content);
+  const slug = await uniqueSlug(
+    input.slug ? slugify(input.slug) : slugify(input.title),
+    async (candidate) => {
+      const [hit] = await db
+        .select({ id: posts.id })
+        .from(posts)
+        .where(eq(posts.slug, candidate))
+        .limit(1);
+      return Boolean(hit);
     }
-    
-    if (category) {
-      filter.categories = category;
-    }
-    
-    if (author) {
-      filter.author = author;
-    }
-    
-    if (search) {
-      filter.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { content: { $regex: search, $options: 'i' } },
-        { excerpt: { $regex: search, $options: 'i' } }
-      ];
-    }
+  );
 
-    // If user is admin/editor, show all posts including drafts
-    const user = req.user;
-    if (user?.role === 'admin' || user?.role === 'super_admin' || user?.role === 'editor') {
-      // Show all posts
-    } else if (user?.role === 'author') {
-      // Show only author's posts
-      filter.author = user.id;
-    } else {
-      // Public: only published posts
-      filter.status = 'published';
-    }
+  const status = input.status ?? 'draft';
 
-    // Sort
-    const sort: any = {};
-    sort[sortBy as string] = sortOrder === 'desc' ? -1 : 1;
-
-    // Execute query
-    const posts = await Post.find(filter)
-      .populate('author', 'name email avatar')
-      .populate('categories', 'name slug')
-      .sort(sort)
-      .skip(skip)
-      .limit(limitNumber)
-      .lean();
-
-    // Get total count
-    const total = await Post.countDocuments(filter);
-
-    // Calculate pagination
-    const totalPages = Math.ceil(total / limitNumber);
-    const hasNext = pageNumber < totalPages;
-    const hasPrev = pageNumber > 1;
-
-    return apiResponse.success(res, 'Posts retrieved successfully', {
-      posts,
-      pagination: {
-        page: pageNumber,
-        limit: limitNumber,
-        total,
-        totalPages,
-        hasNext,
-        hasPrev
-      }
-    });
-  } catch (error) {
-    console.error('Get posts error:', error);
-    return apiResponse.error(res, 'Failed to retrieve posts', 500);
-  }
-};
-
-// Get single post by ID
-export const getPostById = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const { id } = req.params;
-
-    const post = await Post.findById(id)
-      .populate('author', 'name email avatar')
-      .populate('categories', 'name slug')
-      .lean();
-
-    if (!post) {
-      return apiResponse.error(res, 'Post not found', 404);
-    }
-
-    // Check if post is draft and user doesn't have permission
-    if (post.status === 'draft') {
-      const user = req.user;
-      if (!user || (user.id !== post.author?._id?.toString() && !['admin', 'super_admin', 'editor'].includes(user.role))) {
-        return apiResponse.error(res, 'Post not found', 404);
-      }
-    }
-
-    // Increment view count
-    await Post.findByIdAndUpdate(id, { $inc: { views: 1 } });
-
-    return apiResponse.success(res, 'Post retrieved successfully', post);
-  } catch (error) {
-    console.error('Get post error:', error);
-    return apiResponse.error(res, 'Failed to retrieve post', 500);
-  }
-};
-
-// Get post by slug
-export const getPostBySlug = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const { slug } = req.params;
-
-    const post = await Post.findOne({ slug })
-      .populate('author', 'name email avatar')
-      .populate('categories', 'name slug')
-      .lean();
-
-    if (!post) {
-      return apiResponse.error(res, 'Post not found', 404);
-    }
-
-    // Only show published posts to public
-    if (post.status === 'draft') {
-      const user = req.user;
-      if (!user || (user.id !== post.author?._id?.toString() && !['admin', 'super_admin', 'editor'].includes(user.role))) {
-        return apiResponse.error(res, 'Post not found', 404);
-      }
-    }
-
-    // Increment view count
-    await Post.findByIdAndUpdate(post._id, { $inc: { views: 1 } });
-
-    return apiResponse.success(res, 'Post retrieved successfully', post);
-  } catch (error) {
-    console.error('Get post by slug error:', error);
-    return apiResponse.error(res, 'Failed to retrieve post', 500);
-  }
-};
-
-// Create post
-export const createPost = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return apiResponse.error(res, 'Validation error', 400, errors.array());
-    }
-
-    const user = req.user;
-    if (!user) {
-      return apiResponse.error(res, 'User not authenticated', 401);
-    }
-
-    const {
-      title,
-      content,
-      excerpt,
-      status,
-      featuredImage,
-      categories,
-      tags,
-      seoTitle,
-      seoDescription
-    }: CreatePostRequest = req.body;
-
-    // Generate slug
-    let slug = createSlug(title);
-    
-    // Check if slug exists
-    const existingPost = await Post.findOne({ slug });
-    if (existingPost) {
-      slug = `${slug}-${Date.now().toString().slice(-4)}`;
-    }
-
-    // Create post
-    const post = await Post.create({
-      title,
+  const [post] = await db
+    .insert(posts)
+    .values({
+      title: input.title,
       slug,
       content,
-      excerpt: excerpt || content.substring(0, 200).replace(/<[^>]*>/g, ''),
-      status: status || 'draft',
-      featuredImage: featuredImage || '',
-      author: user.id,
-      categories: categories || [],
-      tags: tags || [],
-      seoTitle: seoTitle || title,
-      seoDescription: seoDescription || excerpt || content.substring(0, 160).replace(/<[^>]*>/g, ''),
-      views: 0,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      publishedAt: status === 'published' ? new Date() : undefined
-    });
-
-    // Log activity
-    await ActivityLogService.log({
-      userId: user.id,
-      action: 'POST_CREATE',
-      details: `User ${user.email} created post: ${title}`,
-      ipAddress: req.ip || req.socket.remoteAddress || 'unknown',
-      userAgent: req.headers['user-agent'] || 'unknown'
-    });
-
-    return apiResponse.success(res, 'Post created successfully', post, 201);
-  } catch (error) {
-    console.error('Create post error:', error);
-    return apiResponse.error(res, 'Failed to create post', 500);
-  }
-};
-
-// Update post
-export const updatePost = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return apiResponse.error(res, 'Validation error', 400, errors.array());
-    }
-
-    const { id } = req.params;
-    const user = req.user;
-    if (!user) {
-      return apiResponse.error(res, 'User not authenticated', 401);
-    }
-
-    // Find post
-    const post = await Post.findById(id);
-    if (!post) {
-      return apiResponse.error(res, 'Post not found', 404);
-    }
-
-    // Check permission
-    if (post.author.toString() !== user.id && !['admin', 'super_admin'].includes(user.role)) {
-      return apiResponse.error(res, 'You do not have permission to update this post', 403);
-    }
-
-    const {
-      title,
-      content,
-      excerpt,
+      excerpt: input.excerpt ?? plainTextExcerpt(content),
       status,
-      featuredImage,
-      categories,
-      tags,
-      seoTitle,
-      seoDescription
-    } = req.body;
-
-    // Update slug if title changed
-    let slug = post.slug;
-    if (title && title !== post.title) {
-      slug = createSlug(title);
-      // Check if new slug exists
-      const existingPost = await Post.findOne({ slug, _id: { $ne: id } });
-      if (existingPost) {
-        slug = `${slug}-${Date.now().toString().slice(-4)}`;
-      }
-    }
-
-    // Prepare update data
-    const updateData: any = {
-      title: title || post.title,
-      slug,
-      content: content || post.content,
-      excerpt: excerpt || post.excerpt,
-      status: status || post.status,
-      featuredImage: featuredImage || post.featuredImage,
-      categories: categories || post.categories,
-      tags: tags || post.tags,
-      seoTitle: seoTitle || post.seoTitle,
-      seoDescription: seoDescription || post.seoDescription,
-      updatedAt: new Date()
-    };
-
-    // Update publishedAt if status changed to published
-    if (status === 'published' && post.status !== 'published') {
-      updateData.publishedAt = new Date();
-    }
-
-    // Update post
-    const updatedPost = await Post.findByIdAndUpdate(
-      id,
-      updateData,
-      { new: true, runValidators: true }
-    ).populate('author', 'name email avatar')
-     .populate('categories', 'name slug');
-
-    // Log activity
-    await ActivityLogService.log({
-      userId: user.id,
-      action: 'POST_UPDATE',
-      details: `User ${user.email} updated post: ${post.title}`,
-      ipAddress: req.ip || req.socket.remoteAddress || 'unknown',
-      userAgent: req.headers['user-agent'] || 'unknown'
-    });
-
-    return apiResponse.success(res, 'Post updated successfully', updatedPost);
-  } catch (error) {
-    console.error('Update post error:', error);
-    return apiResponse.error(res, 'Failed to update post', 500);
-  }
-};
-
-// Delete post
-export const deletePost = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const { id } = req.params;
-    const user = req.user;
-    if (!user) {
-      return apiResponse.error(res, 'User not authenticated', 401);
-    }
-
-    // Find post
-    const post = await Post.findById(id);
-    if (!post) {
-      return apiResponse.error(res, 'Post not found', 404);
-    }
-
-    // Check permission
-    if (post.author.toString() !== user.id && !['admin', 'super_admin'].includes(user.role)) {
-      return apiResponse.error(res, 'You do not have permission to delete this post', 403);
-    }
-
-    // Delete post
-    await Post.findByIdAndDelete(id);
-
-    // Log activity
-    await ActivityLogService.log({
-      userId: user.id,
-      action: 'POST_DELETE',
-      details: `User ${user.email} deleted post: ${post.title}`,
-      ipAddress: req.ip || req.socket.remoteAddress || 'unknown',
-      userAgent: req.headers['user-agent'] || 'unknown'
-    });
-
-    return apiResponse.success(res, 'Post deleted successfully');
-  } catch (error) {
-    console.error('Delete post error:', error);
-    return apiResponse.error(res, 'Failed to delete post', 500);
-  }
-};
-
-// Publish/Unpublish post
-export const togglePublish = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const { id } = req.params;
-    const user = req.user;
-    if (!user) {
-      return apiResponse.error(res, 'User not authenticated', 401);
-    }
-
-    // Find post
-    const post = await Post.findById(id);
-    if (!post) {
-      return apiResponse.error(res, 'Post not found', 404);
-    }
-
-    // Check permission
-    if (post.author.toString() !== user.id && !['admin', 'super_admin', 'editor'].includes(user.role)) {
-      return apiResponse.error(res, 'You do not have permission to publish/unpublish this post', 403);
-    }
-
-    // Toggle status
-    const newStatus = post.status === 'draft' ? 'published' : 'draft';
-    const updateData: any = {
-      status: newStatus,
-      updatedAt: new Date()
-    };
-
-    if (newStatus === 'published') {
-      updateData.publishedAt = new Date();
-    }
-
-    // Update post
-    const updatedPost = await Post.findByIdAndUpdate(
-      id,
-      updateData,
-      { new: true }
-    );
-
-    // Log activity
-    await ActivityLogService.log({
-      userId: user.id,
-      action: 'POST_PUBLISH_TOGGLE',
-      details: `User ${user.email} ${newStatus === 'published' ? 'published' : 'unpublished'} post: ${post.title}`,
-      ipAddress: req.ip || req.socket.remoteAddress || 'unknown',
-      userAgent: req.headers['user-agent'] || 'unknown'
-    });
-
-    return apiResponse.success(res, `Post ${newStatus === 'published' ? 'published' : 'unpublished'} successfully`, updatedPost);
-  } catch (error) {
-    console.error('Toggle publish error:', error);
-    return apiResponse.error(res, 'Failed to toggle publish status', 500);
-  }
-};
-
-// Get related posts
-export const getRelatedPosts = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const { id } = req.params;
-    const limit = parseInt(req.query.limit as string || '5', 10);
-
-    const post = await Post.findById(id);
-    if (!post) {
-      return apiResponse.error(res, 'Post not found', 404);
-    }
-
-    // Find related posts by categories and tags
-    const relatedPosts = await Post.find({
-      _id: { $ne: id },
-      status: 'published',
-      $or: [
-        { categories: { $in: post.categories } },
-        { tags: { $in: post.tags } }
-      ]
+      featuredImage: input.featuredImage || null,
+      authorId: authReq.user.id,
+      categoryId: input.categoryId ?? null,
+      tags: input.tags ?? [],
+      seoTitle: input.seoTitle ?? null,
+      seoDescription: input.seoDescription ?? null,
+      readingTime: readingTimeMinutes(content),
+      publishedAt: status === 'published' ? new Date() : null,
     })
-      .populate('author', 'name email avatar')
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
+    .returning();
 
-    return apiResponse.success(res, 'Related posts retrieved successfully', relatedPosts);
-  } catch (error) {
-    console.error('Get related posts error:', error);
-    return apiResponse.error(res, 'Failed to retrieve related posts', 500);
+  await logActivity({
+    userId: authReq.user.id,
+    action: 'post.create',
+    entityType: 'post',
+    entityId: post.id,
+    description: `Created post "${post.title}"`,
+    ipAddress: req.ip,
+  });
+
+  return created(res, serializePost(post), 'Post created');
+}
+
+export async function updatePost(req: Request, res: Response): Promise<Response> {
+  const authReq = req as AuthenticatedRequest;
+  const input = req.body as z.infer<typeof updatePostSchema>;
+  const id = req.params.id as string;
+
+  const [existing] = await db.select().from(posts).where(eq(posts.id, id)).limit(1);
+  if (!existing) throw notFound('Post not found');
+
+  if (!canEditOwnResource(authReq.user.role as Role, authReq.user.id, existing.authorId)) {
+    throw forbidden('You can only edit your own posts');
   }
-};
 
-// Search posts
-export const searchPosts = async (req: Request, res: Response): Promise<Response> => {
-  try {
-    const { q } = req.query;
-    if (!q) {
-      return apiResponse.success(res, 'Search results', { posts: [], total: 0 });
-    }
+  const content = input.content !== undefined ? sanitizeRichText(input.content) : existing.content;
+  const status = input.status ?? existing.status;
 
-    const searchQuery = q.toString();
-    const limit = parseInt(req.query.limit as string || '20', 10);
-    const page = parseInt(req.query.page as string || '1', 10);
-    const skip = (page - 1) * limit;
+  const [post] = await db
+    .update(posts)
+    .set({
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.slug !== undefined ? { slug: slugify(input.slug) } : {}),
+      ...(input.content !== undefined
+        ? { content, readingTime: readingTimeMinutes(content) }
+        : {}),
+      ...(input.excerpt !== undefined ? { excerpt: input.excerpt } : {}),
+      ...(input.featuredImage !== undefined ? { featuredImage: input.featuredImage || null } : {}),
+      ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
+      ...(input.tags !== undefined ? { tags: input.tags } : {}),
+      ...(input.seoTitle !== undefined ? { seoTitle: input.seoTitle } : {}),
+      ...(input.seoDescription !== undefined ? { seoDescription: input.seoDescription } : {}),
+      status,
+      ...(status === 'published' && !existing.publishedAt
+        ? { publishedAt: new Date() }
+        : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(posts.id, id))
+    .returning();
 
-    // Search in title, content, excerpt, tags
-    const filter: any = {
-      status: 'published',
-      $or: [
-        { title: { $regex: searchQuery, $options: 'i' } },
-        { excerpt: { $regex: searchQuery, $options: 'i' } },
-        { tags: { $regex: searchQuery, $options: 'i' } },
-        { content: { $regex: searchQuery, $options: 'i' } }
-      ]
-    };
+  await logActivity({
+    userId: authReq.user.id,
+    action: 'post.update',
+    entityType: 'post',
+    entityId: id,
+    description: `Updated post "${post.title}"`,
+    ipAddress: req.ip,
+  });
 
-    const posts = await Post.find(filter)
-      .populate('author', 'name email avatar')
-      .populate('categories', 'name slug')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean();
+  return ok(res, serializePost(post), 'Post updated');
+}
 
-    const total = await Post.countDocuments(filter);
+export async function deletePost(req: Request, res: Response): Promise<Response> {
+  const authReq = req as AuthenticatedRequest;
+  const id = req.params.id as string;
 
-    return apiResponse.success(res, 'Search results retrieved', {
-      posts,
-      total,
-      page,
-      totalPages: Math.ceil(total / limit)
-    });
-  } catch (error) {
-    console.error('Search posts error:', error);
-    return apiResponse.error(res, 'Failed to search posts', 500);
+  const [existing] = await db.select().from(posts).where(eq(posts.id, id)).limit(1);
+  if (!existing) throw notFound('Post not found');
+
+  if (!canEditOwnResource(authReq.user.role as Role, authReq.user.id, existing.authorId)) {
+    throw forbidden('You can only delete your own posts');
   }
-};
+
+  await db.delete(posts).where(eq(posts.id, id));
+
+  await logActivity({
+    userId: authReq.user.id,
+    action: 'post.delete',
+    entityType: 'post',
+    entityId: id,
+    description: `Deleted post "${existing.title}"`,
+    ipAddress: req.ip,
+  });
+
+  return ok(res, { id }, 'Post deleted');
+}
+
+export async function togglePublish(req: Request, res: Response): Promise<Response> {
+  const authReq = req as AuthenticatedRequest;
+  const id = req.params.id as string;
+
+  const [existing] = await db.select().from(posts).where(eq(posts.id, id)).limit(1);
+  if (!existing) throw notFound('Post not found');
+
+  const nextStatus = existing.status === 'published' ? 'draft' : 'published';
+
+  const [post] = await db
+    .update(posts)
+    .set({
+      status: nextStatus,
+      publishedAt: nextStatus === 'published' ? new Date() : existing.publishedAt,
+      updatedAt: new Date(),
+    })
+    .where(eq(posts.id, id))
+    .returning();
+
+  await logActivity({
+    userId: authReq.user.id,
+    action: 'post.publish',
+    entityType: 'post',
+    entityId: id,
+    description: `Set post "${post.title}" to ${nextStatus}`,
+    ipAddress: req.ip,
+  });
+
+  return ok(res, serializePost(post), `Post ${nextStatus}`);
+}
+
+export async function getRelatedPosts(req: Request, res: Response): Promise<Response> {
+  const limit = Math.min(Number(req.query.limit ?? 3), 20);
+  const id = req.params.id as string;
+
+  const [post] = await db.select().from(posts).where(eq(posts.id, id)).limit(1);
+  if (!post) throw notFound('Post not found');
+
+  const related = await db
+    .select(selectPost)
+    .from(posts)
+    .leftJoin(users, eq(posts.authorId, users.id))
+    .leftJoin(categories, eq(posts.categoryId, categories.id))
+    .where(
+      and(
+        ne(posts.id, id),
+        eq(posts.status, 'published'),
+        post.categoryId ? eq(posts.categoryId, post.categoryId) : sql`true`
+      )
+    )
+    .orderBy(desc(posts.publishedAt))
+    .limit(limit);
+
+  return ok(
+    res,
+    related.map((row) => serializePost(row.post, row.author?.id ? row.author : null, row.category))
+  );
+}
+
+export async function searchPosts(req: Request, res: Response): Promise<Response> {
+  const q = String(req.query.q ?? '').trim();
+  if (q.length < 2) throw badRequest('Search query must be at least 2 characters');
+
+  const page = Number(req.query.page ?? 1);
+  const limit = Math.min(Number(req.query.limit ?? 20), 50);
+
+  const where = and(
+    eq(posts.status, 'published'),
+    or(ilike(posts.title, `%${q}%`), ilike(posts.content, `%${q}%`))!
+  );
+
+  const rows = await db
+    .select(selectPost)
+    .from(posts)
+    .leftJoin(users, eq(posts.authorId, users.id))
+    .leftJoin(categories, eq(posts.categoryId, categories.id))
+    .where(where)
+    .orderBy(desc(posts.publishedAt))
+    .limit(limit)
+    .offset((page - 1) * limit);
+
+  const [{ count }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(posts)
+    .where(where);
+
+  return paginated(
+    res,
+    rows.map((row) => serializePost(row.post, row.author?.id ? row.author : null, row.category)),
+    count,
+    page,
+    limit
+  );
+}
+
+export async function getPostStats(_req: Request, res: Response): Promise<Response> {
+  const [row] = await db
+    .select({
+      total: sql<number>`count(*)::int`,
+      published: sql<number>`count(*) filter (where ${posts.status} = 'published')::int`,
+      drafts: sql<number>`count(*) filter (where ${posts.status} = 'draft')::int`,
+      archived: sql<number>`count(*) filter (where ${posts.status} = 'archived')::int`,
+      views: sql<number>`coalesce(sum(${posts.views}), 0)::int`,
+    })
+    .from(posts);
+
+  return ok(res, row);
+}
+
+export async function bulkDeletePosts(req: Request, res: Response): Promise<Response> {
+  const authReq = req as AuthenticatedRequest;
+  const { ids } = req.body as { ids: string[] };
+
+  const deleted = await db.delete(posts).where(inArray(posts.id, ids)).returning({ id: posts.id });
+
+  await logActivity({
+    userId: authReq.user.id,
+    action: 'post.bulk_delete',
+    entityType: 'post',
+    description: `Deleted ${deleted.length} posts`,
+    ipAddress: req.ip,
+    metadata: { ids },
+  });
+
+  return ok(res, { deleted: deleted.length }, 'Posts deleted');
+}
