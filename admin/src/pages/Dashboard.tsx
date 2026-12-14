@@ -17,6 +17,7 @@ import {
   MoreVertical
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { hasRoleOrHigher, type UserRole } from '../types/user.types';
 import { formatDistanceToNow } from 'date-fns';
 
 interface DashboardStats {
@@ -98,9 +99,13 @@ export const Dashboard: React.FC = () => {
       subValue: `${stats.users.active} active`,
       icon: Users,
       color: 'orange',
-      link: '/users'
+      link: '/users',
+      minRole: 'admin' as UserRole
     }
-  ];
+  ].filter(
+    (card) =>
+      !card.minRole || (user !== null && hasRoleOrHigher(user.role, card.minRole))
+  );
 
   const getColorClasses = (color: string) => {
     const colors: Record<string, { bg: string; text: string; light: string }> = {

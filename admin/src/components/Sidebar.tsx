@@ -14,6 +14,7 @@ import {
   Layout,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { hasRoleOrHigher, type UserRole } from '../types/user.types';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -25,7 +26,8 @@ interface NavItem {
   path: string;
   label: string;
   icon: React.ReactNode;
-  roles?: string[];
+  /** Lowest role that may see this entry; omitted means everyone. */
+  minRole?: UserRole;
   children?: NavItem[];
 }
 
@@ -35,7 +37,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onToggle, onClose }) =
   const { user, logout } = useAuth();
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
 
-  // Navigation items with role-based access
+  // Navigation items, each tagged with the role that can actually use it.
+  // The thresholds mirror the authorize() calls in the API routes.
   const navItems: NavItem[] = [
     {
       path: '/dashboard',
@@ -46,45 +49,45 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onToggle, onClose }) =
       path: '/posts',
       label: 'Posts',
       icon: <FileText className="w-5 h-5" />,
-      roles: ['admin', 'editor', 'author']
+      minRole: 'author'
     },
     {
       path: '/pages',
       label: 'Pages',
       icon: <File className="w-5 h-5" />,
-      roles: ['admin', 'editor']
+      minRole: 'author'
     },
     {
       path: '/media',
       label: 'Media',
       icon: <Image className="w-5 h-5" />,
-      roles: ['admin', 'editor', 'author']
+      minRole: 'author'
     },
     {
       path: '/categories',
       label: 'Categories',
       icon: <FolderTree className="w-5 h-5" />,
-      roles: ['admin', 'editor']
+      minRole: 'editor'
     },
     {
       path: '/users',
       label: 'Users',
       icon: <Users className="w-5 h-5" />,
-      roles: ['admin', 'super_admin']
+      minRole: 'admin'
     },
     {
       path: '/settings',
       label: 'Settings',
       icon: <Settings className="w-5 h-5" />,
-      roles: ['admin', 'super_admin']
+      minRole: 'admin'
     },
   ];
 
-  // Filter items based on user role
-  const filteredItems = navItems.filter(item => {
-    if (!item.roles) return true;
-    return user && item.roles.includes(user.role);
-  });
+  // Filter items based on user role, using the weight hierarchy so that a
+  // super_admin still sees everything an editor sees.
+  const filteredItems = navItems.filter(
+    (item) => !item.minRole || (user && hasRoleOrHigher(user.role, item.minRole))
+  );
 
   // Check if path is active
   const isActive = (path: string) => {

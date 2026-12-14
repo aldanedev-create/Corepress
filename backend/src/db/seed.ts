@@ -16,6 +16,7 @@ async function upsertUser(input: {
   email: string;
   password: string;
   role: 'super_admin' | 'admin' | 'editor' | 'author' | 'viewer';
+  bio: string;
 }) {
   const [existing] = await db.select().from(users).where(eq(users.email, input.email)).limit(1);
   if (existing) {
@@ -29,7 +30,7 @@ async function upsertUser(input: {
       email: input.email,
       passwordHash: await hashPassword(input.password),
       role: input.role,
-      bio: input.role === 'viewer' ? 'Read-only demo account.' : 'Site administrator.',
+      bio: input.bio,
     })
     .returning();
   console.log(`  user created: ${input.email} (${input.role})`);
@@ -182,13 +183,19 @@ async function main(): Promise<void> {
     email: adminEmail,
     password: adminPassword,
     role: 'admin',
+    bio: 'Site administrator.',
   });
 
+  // The demo account is `editor`: it can exercise the whole content workflow
+  // (create, edit anyone's post, publish, media, categories) while Users and
+  // Settings stay admin-only. A `viewer` would be a wall of 403s, because the
+  // admin UI only hides sections by role, not individual buttons.
   await upsertUser({
-    name: 'Demo Viewer',
+    name: 'Demo Editor',
     email: demoEmail,
     password: demoPassword,
-    role: 'viewer',
+    role: 'editor',
+    bio: 'Shared demo account for reviewers. Content is reset periodically.',
   });
 
   const engineering = await upsertCategory(

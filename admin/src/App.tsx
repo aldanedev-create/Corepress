@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { RequireRole } from './components/RequireRole';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { Posts } from './pages/Posts';
@@ -46,11 +47,17 @@ const App: React.FC = () => (
                   <Route path="/posts/edit/:id" element={<CreatePost />} />
 
                   <Route path="/pages" element={<Pages />} />
-                  <Route path="/categories" element={<Categories />} />
                   <Route path="/media" element={<Media />} />
-                  <Route path="/users" element={<Users />} />
-                  <Route path="/settings" element={<Settings />} />
                   <Route path="/profile" element={<Profile />} />
+
+                  {/* Sections the API restricts to a minimum role. */}
+                  <Route element={<RequireRole minRole="editor" />}>
+                    <Route path="/categories" element={<Categories />} />
+                  </Route>
+                  <Route element={<RequireRole minRole="admin" />}>
+                    <Route path="/users" element={<Users />} />
+                    <Route path="/settings" element={<Settings />} />
+                  </Route>
                 </Route>
               </Route>
 
