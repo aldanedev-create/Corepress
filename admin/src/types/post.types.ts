@@ -5,7 +5,7 @@ export type PostStatus = 'draft' | 'published' | 'archived';
 
 // Post interface
 export interface Post {
-  _id: string;
+  id: string;
   title: string;
   slug: string;
   content: any; // Rich text content from TipTap
@@ -13,13 +13,13 @@ export interface Post {
   status: PostStatus;
   featuredImage: string;
   author: {
-    _id: string;
+    id: string;
     name: string;
     email: string;
     avatar?: string;
   };
   categories: Array<{
-    _id: string;
+    id: string;
     name: string;
     slug: string;
   }>;
@@ -101,7 +101,7 @@ export interface PostAnalytics {
 
 // Post activity
 export interface PostActivity {
-  _id: string;
+  id: string;
   postId: string;
   action: 'created' | 'updated' | 'published' | 'unpublished' | 'archived' | 'deleted';
   userId: string;
@@ -164,5 +164,5 @@ export const getPostUrl = (post: Post): string => {
 
 // Get post edit URL
 export const getPostEditUrl = (post: Post): string => {
-  return `/posts/edit/${post._id}`;
+  return `/posts/edit/${post.id}`;
 };

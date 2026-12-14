@@ -1,0 +1,98 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100;
+    font-family: Inter, system-ui, -apple-system, sans-serif;
+  }
+
+  *:focus-visible {
+    @apply outline-none ring-2 ring-primary-500 ring-offset-2 dark:ring-offset-gray-900;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn bg-primary-600 text-white hover:bg-primary-700;
+  }
+
+  .btn-secondary {
+    @apply btn border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700;
+  }
+
+  .btn-danger {
+    @apply btn bg-red-600 text-white hover:bg-red-700;
+  }
+
+  .card {
+    @apply rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900;
+  }
+
+  .input {
+    @apply w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-primary-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100;
+  }
+
+  .label {
+    @apply mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300;
+  }
+}
+
+/* TipTap editor surface */
+.ProseMirror {
+  @apply min-h-[320px] px-4 py-3 focus:outline-none;
+}
+
+.ProseMirror p {
+  @apply mb-3 leading-relaxed;
+}
+
+.ProseMirror h1 {
+  @apply mb-3 mt-6 text-2xl font-bold;
+}
+
+.ProseMirror h2 {
+  @apply mb-2 mt-5 text-xl font-semibold;
+}
+
+.ProseMirror h3 {
+  @apply mb-2 mt-4 text-lg font-semibold;
+}
+
+.ProseMirror ul {
+  @apply mb-3 list-disc pl-6;
+}
+
+.ProseMirror ol {
+  @apply mb-3 list-decimal pl-6;
+}
+
+.ProseMirror blockquote {
+  @apply my-3 border-l-4 border-gray-300 pl-4 italic text-gray-600 dark:border-gray-600 dark:text-gray-400;
+}
+
+.ProseMirror pre {
+  @apply my-3 overflow-x-auto rounded-lg bg-gray-900 p-4 text-sm text-gray-100;
+}
+
+.ProseMirror img {
+  @apply my-3 max-w-full rounded-lg;
+}
+
+.ProseMirror table {
+  @apply my-3 w-full border-collapse text-sm;
+}
+
+.ProseMirror th,
+.ProseMirror td {
+  @apply border border-gray-300 px-2 py-1 dark:border-gray-700;
+}

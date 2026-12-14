@@ -1,110 +1,108 @@
-// website/app/blog/page.tsx
-import { getPosts, getCategories, getSettings } from '@/lib/api';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { getCategories, getPosts } from '@/lib/api';
 import { PostCard } from '@/components/PostCard';
-import { Pagination } from '@/components/Pagination';
-import { CategoryFilter } from '@/components/CategoryFilter';
-import { SearchBar } from '@/components/SearchBar';
-import { Metadata } from 'next';
 
-interface BlogPageProps {
-  searchParams: {
-    page?: string;
-    category?: string;
-    tag?: string;
-    search?: string;
-  };
+export const revalidate = 60;
+
+export const metadata: Metadata = {
+  title: 'Blog',
+  description: 'Every published post, newest first.',
+};
+
+interface BlogIndexProps {
+  searchParams: { page?: string; category?: string; search?: string };
 }
 
-export const revalidate = 3600; // Revalidate every hour
-
-export async function generateMetadata(): Promise<Metadata> {
-  const settings = await getSettings();
-  return {
-    title: `Blog | ${settings.siteName || 'CorePress CMS'}`,
-    description: `Latest blog posts from ${settings.siteName || 'CorePress CMS'}`,
-  };
-}
-
-export default async function BlogPage({ searchParams }: BlogPageProps) {
-  const page = parseInt(searchParams.page || '1', 10);
-  const limit = 9;
+export default async function BlogPage({ searchParams }: BlogIndexProps) {
+  const page = Math.max(1, Number(searchParams.page ?? 1) || 1);
   const category = searchParams.category;
-  const tag = searchParams.tag;
   const search = searchParams.search;
 
-  const [postsData, categories, settings] = await Promise.all([
-    getPosts({
-      page,
-      limit,
-      status: 'published',
-      category,
-      tag,
-      search,
-    }),
+  const [posts, categories] = await Promise.all([
+    getPosts({ page, limit: 9, category, search }),
     getCategories(),
-    getSettings(),
   ]);
 
-  const { data: posts, pagination } = postsData;
+  const activeCategory = categories.find((item) => item.slug === category);
 
   return (
-    <div className="min-h-screen py-12">
-      <div className="container">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold mb-4">Blog</h1>
-          <p className="text-gray-600 dark:text-gray-400 text-lg">
-            Latest articles, tutorials, and insights
-          </p>
-        </div>
+    <div className="container-page py-14">
+      <header className="max-w-2xl">
+        <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
+          {activeCategory ? activeCategory.name : 'Blog'}
+        </h1>
+        <p className="mt-2 text-gray-600 dark:text-gray-400">
+          {activeCategory?.description ||
+            'Long-form notes on architecture, security and shipping software.'}
+        </p>
+      </header>
 
-        {/* Search and Filter */}
-        <div className="flex flex-col md:flex-row gap-4 mb-8">
-          <div className="flex-1">
-            <SearchBar initialValue={search} />
-          </div>
-          <div className="flex gap-2">
-            <CategoryFilter
-              categories={categories}
-              selectedCategory={category}
-            />
-          </div>
-        </div>
-
-        {/* Posts Grid */}
-        {posts.length > 0 ? (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {posts.map((post) => (
-                <PostCard key={post._id} post={post} />
-              ))}
-            </div>
-
-            {/* Pagination */}
-            {pagination.totalPages > 1 && (
-              <div className="mt-8">
-                <Pagination
-                  currentPage={pagination.page}
-                  totalPages={pagination.totalPages}
-                  basePath="/blog"
-                  queryParams={{
-                    category,
-                    tag,
-                    search,
-                  }}
-                />
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="text-center py-12">
-            <h3 className="text-xl font-semibold mb-2">No posts found</h3>
-            <p className="text-gray-500 dark:text-gray-400">
-              Try adjusting your search or filter to find what you're looking for.
-            </p>
-          </div>
-        )}
+      <div className="mt-8 flex flex-wrap gap-2">
+        <Link
+          href="/blog"
+          className={`badge border px-3 py-1.5 ${
+            !category
+              ? 'border-brand-600 bg-brand-600 text-white'
+              : 'border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800'
+          }`}
+        >
+          All
+        </Link>
+        {categories.map((item) => (
+          <Link
+            key={item.id}
+            href={`/blog?category=${item.slug}`}
+            className={`badge border px-3 py-1.5 ${
+              category === item.slug
+                ? 'border-brand-600 bg-brand-600 text-white'
+                : 'border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800'
+            }`}
+          >
+            {item.name}
+            <span className="ml-1.5 opacity-60">{item.postCount}</span>
+          </Link>
+        ))}
       </div>
+
+      {posts.data.length === 0 ? (
+        <p className="mt-12 rounded-2xl border border-dashed border-gray-300 p-12 text-center text-sm text-gray-600 dark:border-gray-700 dark:text-gray-400">
+          Nothing published here yet.
+        </p>
+      ) : (
+        <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {posts.data.map((post) => (
+            <PostCard key={post.id} post={post} />
+          ))}
+        </div>
+      )}
+
+      {posts.pagination.totalPages > 1 && (
+        <nav className="mt-12 flex items-center justify-center gap-2" aria-label="Pagination">
+          {Array.from({ length: posts.pagination.totalPages }, (_, index) => index + 1).map(
+            (number) => {
+              const query = new URLSearchParams();
+              if (category) query.set('category', category);
+              query.set('page', String(number));
+              const active = number === posts.pagination.page;
+
+              return (
+                <Link
+                  key={number}
+                  href={`/blog?${query.toString()}`}
+                  className={`grid h-9 w-9 place-items-center rounded-lg text-sm ${
+                    active
+                      ? 'bg-brand-600 text-white'
+                      : 'border border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800'
+                  }`}
+                >
+                  {number}
+                </Link>
+              );
+            }
+          )}
+        </nav>
+      )}
     </div>
   );
 }

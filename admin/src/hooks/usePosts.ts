@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'react-hot-toast';
 import * as postApi from '../api/post.api';
-import { Post, PostData, PostFilters, PaginatedResponse } from '../types/post.types';
+import { Post, PostData, PostFilters } from '../types/post.types';
 
 interface UsePostsReturn {
   posts: Post[];
@@ -120,8 +120,8 @@ export const usePosts = (initialFilters: PostFilters = {}): UsePostsReturn => {
     
     try {
       const updatedPost = await postApi.updatePost(id, data);
-      setPosts(prev => prev.map(p => p._id === id ? updatedPost : p));
-      if (post?._id === id) {
+      setPosts(prev => prev.map(p => p.id === id ? updatedPost : p));
+      if (post?.id === id) {
         setPost(updatedPost);
       }
       toast.success('Post updated successfully');
@@ -141,8 +141,8 @@ export const usePosts = (initialFilters: PostFilters = {}): UsePostsReturn => {
     
     try {
       await postApi.deletePost(id);
-      setPosts(prev => prev.filter(p => p._id !== id));
-      if (post?._id === id) {
+      setPosts(prev => prev.filter(p => p.id !== id));
+      if (post?.id === id) {
         setPost(null);
       }
       toast.success('Post deleted successfully');
@@ -162,8 +162,8 @@ export const usePosts = (initialFilters: PostFilters = {}): UsePostsReturn => {
     
     try {
       const updatedPost = await postApi.togglePublish(id);
-      setPosts(prev => prev.map(p => p._id === id ? updatedPost : p));
-      if (post?._id === id) {
+      setPosts(prev => prev.map(p => p.id === id ? updatedPost : p));
+      if (post?.id === id) {
         setPost(updatedPost);
       }
       return updatedPost;
@@ -219,6 +219,7 @@ export const usePosts = (initialFilters: PostFilters = {}): UsePostsReturn => {
   // Load posts on mount and filter changes
   useEffect(() => {
     getPosts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.page, filters.limit, filters.status, filters.category, filters.search, filters.sortBy, filters.sortOrder]);
 
   return {

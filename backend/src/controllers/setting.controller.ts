@@ -54,6 +54,7 @@ export const updateSettingsSchema = z
     enableComments: z.boolean(),
     enableGdpr: z.boolean(),
     enableAnalytics: z.boolean(),
+    navigationMenu: z.array(navigationItemSchema).max(20),
   })
   .partial();
 

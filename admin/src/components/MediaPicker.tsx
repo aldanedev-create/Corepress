@@ -1,4 +1,5 @@
 // admin/src/components/MediaPicker.tsx
+import { apiFetch } from '../api/client';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   X,
@@ -13,8 +14,6 @@ import {
   Check,
   Loader2
 } from 'lucide-react';
-import { useMedia } from '../hooks/useMedia';
-import { useAuth } from '../hooks/useAuth';
 import { MediaUpload } from './MediaUpload';
 
 interface MediaPickerProps {
@@ -27,7 +26,7 @@ interface MediaPickerProps {
 }
 
 interface MediaItem {
-  _id: string;
+  id: string;
   fileName: string;
   fileUrl: string;
   fileType: string;
@@ -46,7 +45,6 @@ export const MediaPicker: React.FC<MediaPickerProps> = ({
   selectedIds = [],
   fileTypes = []
 }) => {
-  const { user } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedItems, setSelectedItems] = useState<string[]>(selectedIds);
@@ -61,17 +59,14 @@ export const MediaPicker: React.FC<MediaPickerProps> = ({
   const loadMedia = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/media?page=${page}&limit=${limit}&search=${searchTerm}${
           fileTypes.length > 0 ? `&fileType=${fileTypes.join(',')}` : ''
         }`,
         {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem('token')}`
-          }
         }
       );
-      const data = await response.json();
+      const data = await response;
       if (data.success) {
         setMediaItems(data.data.media);
         setTotal(data.data.pagination.total);
@@ -102,9 +97,9 @@ export const MediaPicker: React.FC<MediaPickerProps> = ({
   const handleSelect = (item: MediaItem) => {
     if (multiple) {
       setSelectedItems(prev =>
-        prev.includes(item._id)
-          ? prev.filter(id => id !== item._id)
-          : [...prev, item._id]
+        prev.includes(item.id)
+          ? prev.filter(id => id !== item.id)
+          : [...prev, item.id]
       );
     } else {
       onSelect(item);
@@ -115,7 +110,7 @@ export const MediaPicker: React.FC<MediaPickerProps> = ({
   // Confirm selection (for multiple)
   const handleConfirm = () => {
     const selected = mediaItems.filter(item => 
-      selectedItems.includes(item._id)
+      selectedItems.includes(item.id)
     );
     onSelect(selected);
     onClose();
@@ -126,14 +121,11 @@ export const MediaPicker: React.FC<MediaPickerProps> = ({
     if (!confirm('Are you sure you want to delete this media?')) return;
     
     try {
-      const response = await fetch(`/api/media/${id}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token')}`
-        }
+      const response = await apiFetch(`/api/media/${id}`, {
+        method: 'DELETE'
       });
-      if (response.ok) {
-        setMediaItems(prev => prev.filter(item => item._id !== id));
+      if (response.success) {
+        setMediaItems(prev => prev.filter(item => item.id !== id));
         setSelectedItems(prev => prev.filter(item => item !== id));
       }
     } catch (error) {
@@ -245,10 +237,10 @@ export const MediaPicker: React.FC<MediaPickerProps> = ({
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-4">
               {mediaItems.map((item) => (
                 <div
-                  key={item._id}
+                  key={item.id}
                   onClick={() => handleSelect(item)}
                   className={`relative group rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
-                    selectedItems.includes(item._id)
+                    selectedItems.includes(item.id)
                       ? 'border-blue-500 ring-2 ring-blue-500 ring-offset-2'
                       : 'border-transparent hover:border-blue-300'
                   }`}
@@ -267,7 +259,7 @@ export const MediaPicker: React.FC<MediaPickerProps> = ({
                     )}
                   </div>
                   
-                  {selectedItems.includes(item._id) && (
+                  {selectedItems.includes(item.id) && (
                     <div className="absolute top-2 right-2 w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center">
                       <Check className="w-4 h-4 text-white" />
                     </div>
@@ -280,7 +272,7 @@ export const MediaPicker: React.FC<MediaPickerProps> = ({
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleDelete(item._id);
+                      handleDelete(item.id);
                     }}
                     className="absolute top-2 left-2 p-1 bg-red-500 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600"
                   >
@@ -293,10 +285,10 @@ export const MediaPicker: React.FC<MediaPickerProps> = ({
             <div className="space-y-2">
               {mediaItems.map((item) => (
                 <div
-                  key={item._id}
+                  key={item.id}
                   onClick={() => handleSelect(item)}
                   className={`flex items-center gap-4 p-3 rounded-lg border cursor-pointer transition-colors ${
-                    selectedItems.includes(item._id)
+                    selectedItems.includes(item.id)
                       ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
                       : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
                   }`}
@@ -325,7 +317,7 @@ export const MediaPicker: React.FC<MediaPickerProps> = ({
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleDelete(item._id);
+                      handleDelete(item.id);
                     }}
                     className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
                   >

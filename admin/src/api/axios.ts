@@ -1,216 +1,92 @@
-// admin/src/api/axios.ts
-import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse, AxiosError } from 'axios';
+import axios, { AxiosError, type AxiosInstance } from 'axios';
 import { toast } from 'react-hot-toast';
+import { API_BASE_URL } from './client';
 
-// API response interface
-export interface ApiResponse<T = any> {
-  success: boolean;
-  message: string;
-  data: T;
-  errors?: any[];
-  timestamp: string;
-  statusCode: number;
-}
-
-// Axios instance configuration
+/**
+ * Typed axios client used by the api/*.ts modules.
+ * The JWT lives in an httpOnly cookie, so there is no Authorization header and
+ * no token in localStorage. `withCredentials` is what sends the cookie.
+ */
 const apiClient: AxiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+  baseURL: API_BASE_URL,
   timeout: 30000,
+  withCredentials: true,
   headers: {
+    Accept: 'application/json',
     'Content-Type': 'application/json',
-    'Accept': 'application/json'
-  }
+  },
 });
 
-// Request interceptor
-apiClient.interceptors.request.use(
-  (config) => {
-    // Get token from localStorage
-    const token = localStorage.getItem('token');
-    
-    // If token exists, add to headers
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    
-    // Log request in development
-    if (import.meta.env.DEV) {
-      console.log(`🚀 ${config.method?.toUpperCase()} ${config.url}`, config.data || '');
-    }
-    
-    return config;
-  },
-  (error) => {
-    console.error('Request interceptor error:', error);
-    return Promise.reject(error);
-  }
-);
-
-// Response interceptor
 apiClient.interceptors.response.use(
-  (response: AxiosResponse) => {
-    // Log response in development
-    if (import.meta.env.DEV) {
-      console.log(`✅ ${response.config.method?.toUpperCase()} ${response.config.url}`, response.data);
-    }
-    
-    return response;
-  },
-  async (error: AxiosError) => {
-    const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean };
-    
-    // Handle unauthorized errors (401)
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      originalRequest._retry = true;
-      
-      try {
-        // Try to refresh token
-        const refreshToken = localStorage.getItem('refreshToken');
-        if (refreshToken) {
-          const response = await axios.post(
-            `${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/auth/refresh-token`,
-            { refreshToken }
-          );
-          
-          if (response.data.success) {
-            const { token } = response.data.data;
-            localStorage.setItem('token', token);
-            
-            // Retry original request
-            if (originalRequest.headers) {
-              originalRequest.headers.Authorization = `Bearer ${token}`;
-            }
-            return apiClient(originalRequest);
-          }
-        }
-      } catch (refreshError) {
-        console.error('Token refresh failed:', refreshError);
+  (response) => response,
+  (error: AxiosError<{ message?: string }>) => {
+    const status = error.response?.status;
+    const message = error.response?.data?.message ?? error.message;
+
+    if (status === 401) {
+      // Session expired: send the user back to the login screen once.
+      if (!window.location.pathname.startsWith('/login')) {
+        toast.error('Session expired. Please sign in again.');
+        window.location.assign('/login');
       }
-      
-      // If refresh fails, redirect to login
-      localStorage.removeItem('token');
-      localStorage.removeItem('refreshToken');
-      localStorage.removeItem('user');
-      
-      // Show error message
-      toast.error('Session expired. Please login again.');
-      
-      // Redirect to login if not already there
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
-      }
+    } else if (status === 403) {
+      toast.error(message || 'You do not have permission to do that.');
+    } else if (status && status >= 500) {
+      toast.error('Server error. Please try again.');
     }
-    
-    // Handle other errors
-    const errorMessage = error.response?.data?.message || error.message || 'An error occurred';
-    
-    // Don't show toast for 401 errors (handled above)
-    if (error.response?.status !== 401) {
-      toast.error(errorMessage);
-    }
-    
-    // Log error in development
+
     if (import.meta.env.DEV) {
-      console.error(`❌ ${error.config?.method?.toUpperCase()} ${error.config?.url}`, error.response?.data || error.message);
+      console.error(`[api] ${error.config?.method?.toUpperCase()} ${error.config?.url}`, message);
     }
-    
+
     return Promise.reject(error);
   }
 );
 
-// Generic GET request
-export const get = async <T = any>(url: string, config?: AxiosRequestConfig): Promise<T> => {
-  const response = await apiClient.get<ApiResponse<T>>(url, config);
+/** Unwraps the { success, data } envelope. */
+export async function get<T>(url: string, params?: Record<string, unknown>): Promise<T> {
+  const response = await apiClient.get<{ data: T }>(url, { params });
   return response.data.data;
-};
+}
 
-// Generic POST request
-export const post = async <T = any>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> => {
-  const response = await apiClient.post<ApiResponse<T>>(url, data, config);
+export async function post<T>(url: string, body?: unknown): Promise<T> {
+  const response = await apiClient.post<{ data: T }>(url, body);
   return response.data.data;
-};
+}
 
-// Generic PUT request
-export const put = async <T = any>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> => {
-  const response = await apiClient.put<ApiResponse<T>>(url, data, config);
+export async function put<T>(url: string, body?: unknown): Promise<T> {
+  const response = await apiClient.put<{ data: T }>(url, body);
   return response.data.data;
-};
+}
 
-// Generic PATCH request
-export const patch = async <T = any>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> => {
-  const response = await apiClient.patch<ApiResponse<T>>(url, data, config);
+export async function patch<T>(url: string, body?: unknown): Promise<T> {
+  const response = await apiClient.patch<{ data: T }>(url, body);
   return response.data.data;
-};
+}
 
-// Generic DELETE request
-export const del = async <T = any>(url: string, config?: AxiosRequestConfig): Promise<T> => {
-  const response = await apiClient.delete<ApiResponse<T>>(url, config);
+export async function del<T>(url: string): Promise<T> {
+  const response = await apiClient.delete<{ data: T }>(url);
   return response.data.data;
-};
+}
 
-// File upload with progress
-export const uploadFile = async <T = any>(
+export async function uploadFile<T>(
   url: string,
   file: File,
-  onProgress?: (progress: number) => void,
-  additionalData?: Record<string, any>
-): Promise<T> => {
+  onProgress?: (percent: number) => void
+): Promise<T> {
   const formData = new FormData();
   formData.append('file', file);
-  
-  if (additionalData) {
-    Object.entries(additionalData).forEach(([key, value]) => {
-      formData.append(key, value);
-    });
-  }
-  
-  const response = await apiClient.post<ApiResponse<T>>(url, formData, {
-    headers: {
-      'Content-Type': 'multipart/form-data'
-    },
-    onUploadProgress: (progressEvent) => {
-      if (onProgress && progressEvent.total) {
-        const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-        onProgress(progress);
-      }
-    }
-  });
-  
-  return response.data.data;
-};
 
-// Multiple file upload
-export const uploadMultipleFiles = async <T = any>(
-  url: string,
-  files: File[],
-  onProgress?: (progress: number) => void,
-  additionalData?: Record<string, any>
-): Promise<T> => {
-  const formData = new FormData();
-  files.forEach(file => {
-    formData.append('files', file);
-  });
-  
-  if (additionalData) {
-    Object.entries(additionalData).forEach(([key, value]) => {
-      formData.append(key, value);
-    });
-  }
-  
-  const response = await apiClient.post<ApiResponse<T>>(url, formData, {
-    headers: {
-      'Content-Type': 'multipart/form-data'
-    },
-    onUploadProgress: (progressEvent) => {
-      if (onProgress && progressEvent.total) {
-        const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-        onProgress(progress);
+  const response = await apiClient.post<{ data: T }>(url, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    onUploadProgress: (event) => {
+      if (onProgress && event.total) {
+        onProgress(Math.round((event.loaded * 100) / event.total));
       }
-    }
+    },
   });
-  
-  return response.data.data;
-};
 
-// Export axios instance for direct use
+  return response.data.data;
+}
+
 export default apiClient;

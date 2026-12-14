@@ -1,4 +1,5 @@
 // admin/src/pages/Pages.tsx
+import { apiFetch } from '../api/client';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -18,7 +19,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'react-hot-toast';
 
 interface Page {
-  _id: string;
+  id: string;
   title: string;
   slug: string;
   status: 'draft' | 'published';
@@ -40,12 +41,9 @@ export const Pages: React.FC = () => {
   useEffect(() => {
     const fetchPages = async () => {
       try {
-        const response = await fetch('/api/pages', {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem('token')}`
-          }
+        const response = await apiFetch('/api/pages', {
         });
-        const data = await response.json();
+        const data = await response;
         if (data.success) {
           setPages(data.data);
         }
@@ -60,14 +58,11 @@ export const Pages: React.FC = () => {
 
   const handleDelete = async (id: string) => {
     try {
-      const response = await fetch(`/api/pages/${id}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token')}`
-        }
+      const response = await apiFetch(`/api/pages/${id}`, {
+        method: 'DELETE'
       });
-      if (response.ok) {
-        setPages(prev => prev.filter(p => p._id !== id));
+      if (response.success) {
+        setPages(prev => prev.filter(p => p.id !== id));
         toast.success('Page deleted successfully');
       }
     } catch (error) {
@@ -191,14 +186,14 @@ export const Pages: React.FC = () => {
                 </tr>
               ) : (
                 filteredPages.map((page) => (
-                  <tr key={page._id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                  <tr key={page.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         {page.isHomepage && (
                           <Home className="w-4 h-4 text-blue-500" />
                         )}
                         <Link
-                          to={`/pages/edit/${page._id}`}
+                          to={`/pages/edit/${page.id}`}
                           className="text-sm font-medium text-gray-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400"
                         >
                           {page.title}
@@ -236,14 +231,14 @@ export const Pages: React.FC = () => {
                           <Eye className="w-4 h-4" />
                         </Link>
                         <Link
-                          to={`/pages/edit/${page._id}`}
+                          to={`/pages/edit/${page.id}`}
                           className="p-1.5 text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
                         >
                           <Edit className="w-4 h-4" />
                         </Link>
                         <button
                           onClick={() => {
-                            setPageToDelete(page._id);
+                            setPageToDelete(page.id);
                             setShowDeleteModal(true);
                           }}
                           className="p-1.5 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"

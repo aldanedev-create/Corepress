@@ -1,6 +1,6 @@
 // admin/src/components/Editor.tsx
 import React, { useState, useCallback, useEffect } from 'react';
-import { useEditor, EditorContent, Editor as TipTapEditor } from '@tiptap/react';
+import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import Link from '@tiptap/extension-link';
@@ -42,11 +42,7 @@ import {
   Palette,
   Highlighter,
   Undo,
-  Redo,
-  Trash2,
-  Eye,
-  Save,
-  X
+  Redo
 } from 'lucide-react';
 
 interface EditorProps {
@@ -133,11 +129,6 @@ export const Editor: React.FC<EditorProps> = ({
       editor.commands.setContent(value);
     }
   }, [editor, value]);
-
-  // Check if text is selected
-  const isTextSelected = useCallback(() => {
-    return editor?.state.selection.empty !== true;
-  }, [editor]);
 
   // Get selected text
   const getSelectedText = useCallback(() => {

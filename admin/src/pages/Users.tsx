@@ -1,18 +1,15 @@
 // admin/src/pages/Users.tsx
+import { apiFetch } from '../api/client';
 import React, { useState, useEffect } from 'react';
 import {
   Users as UsersIcon,
   Search,
-  Plus,
-  Edit,
   Trash2,
   MoreVertical,
   Shield,
   Mail,
   Calendar,
   Loader2,
-  Check,
-  X,
   UserPlus,
   UserMinus
 } from 'lucide-react';
@@ -21,7 +18,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'react-hot-toast';
 
 interface User {
-  _id: string;
+  id: string;
   name: string;
   email: string;
   role: 'super_admin' | 'admin' | 'editor' | 'author' | 'viewer';
@@ -63,12 +60,9 @@ export const Users: React.FC = () => {
   useEffect(() => {
     const fetchUsers = async () => {
       try {
-        const response = await fetch('/api/users', {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem('token')}`
-          }
+        const response = await apiFetch('/api/users', {
         });
-        const data = await response.json();
+        const data = await response;
         if (data.success) {
           setUsers(data.data.users);
         }
@@ -83,14 +77,11 @@ export const Users: React.FC = () => {
 
   const handleDelete = async (id: string) => {
     try {
-      const response = await fetch(`/api/users/${id}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token')}`
-        }
+      const response = await apiFetch(`/api/users/${id}`, {
+        method: 'DELETE'
       });
-      if (response.ok) {
-        setUsers(prev => prev.filter(u => u._id !== id));
+      if (response.success) {
+        setUsers(prev => prev.filter(u => u.id !== id));
         toast.success('User deleted successfully');
       }
     } catch (error) {
@@ -103,17 +94,13 @@ export const Users: React.FC = () => {
 
   const handleRoleChange = async (userId: string, role: string) => {
     try {
-      const response = await fetch(`/api/users/${userId}/role`, {
+      const response = await apiFetch(`/api/users/${userId}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`
-        },
-        body: JSON.stringify({ role })
+        body: JSON.stringify({ role }),
       });
-      if (response.ok) {
+      if (response.success) {
         setUsers(prev => prev.map(u => 
-          u._id === userId ? { ...u, role: role as any } : u
+          u.id === userId ? { ...u, role: role as any } : u
         ));
         toast.success('User role updated successfully');
       }
@@ -127,15 +114,13 @@ export const Users: React.FC = () => {
 
   const handleToggleActive = async (userId: string, currentStatus: boolean) => {
     try {
-      const response = await fetch(`/api/users/${userId}/toggle-active`, {
+      const response = await apiFetch(`/api/users/${userId}`, {
         method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token')}`
-        }
+        body: JSON.stringify({ isActive: !currentStatus }),
       });
-      if (response.ok) {
+      if (response.success) {
         setUsers(prev => prev.map(u => 
-          u._id === userId ? { ...u, isActive: !currentStatus } : u
+          u.id === userId ? { ...u, isActive: !currentStatus } : u
         ));
         toast.success(`User ${currentStatus ? 'deactivated' : 'activated'} successfully`);
       }
@@ -256,7 +241,7 @@ export const Users: React.FC = () => {
                 </tr>
               ) : (
                 filteredUsers.map((user) => (
-                  <tr key={user._id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                  <tr key={user.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center">
@@ -266,7 +251,7 @@ export const Users: React.FC = () => {
                         </div>
                         <span className="text-sm font-medium text-gray-900 dark:text-white">
                           {user.name}
-                          {user._id === currentUser?.id && (
+                          {user.id === currentUser?.id && (
                             <span className="ml-2 text-xs text-blue-600 dark:text-blue-400">(You)</span>
                           )}
                         </span>
@@ -310,28 +295,28 @@ export const Users: React.FC = () => {
                             setShowRoleModal(true);
                           }}
                           className="p-1.5 text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-                          disabled={user._id === currentUser?.id}
+                          disabled={user.id === currentUser?.id}
                         >
                           <Shield className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => handleToggleActive(user._id, user.isActive)}
+                          onClick={() => handleToggleActive(user.id, user.isActive)}
                           className={`p-1.5 transition-colors ${
                             user.isActive
                               ? 'text-gray-400 hover:text-yellow-600 dark:hover:text-yellow-400'
                               : 'text-gray-400 hover:text-green-600 dark:hover:text-green-400'
                           }`}
-                          disabled={user._id === currentUser?.id}
+                          disabled={user.id === currentUser?.id}
                         >
                           {user.isActive ? <UserMinus className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
                         </button>
                         <button
                           onClick={() => {
-                            setUserToDelete(user._id);
+                            setUserToDelete(user.id);
                             setShowDeleteModal(true);
                           }}
                           className="p-1.5 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
-                          disabled={user._id === currentUser?.id}
+                          disabled={user.id === currentUser?.id}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -411,7 +396,7 @@ export const Users: React.FC = () => {
                 Cancel
               </button>
               <button
-                onClick={() => handleRoleChange(selectedUser._id, newRole)}
+                onClick={() => handleRoleChange(selectedUser.id, newRole)}
                 className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
               >
                 Update Role

@@ -42,6 +42,17 @@ export const uploadLimiter = rateLimit({
 });
 
 /**
+ * One allowlist for CORS and CSRF, so the two can never disagree.
+ * Outside production, loopback variants are accepted because the browser may
+ * use 127.0.0.1 while CLIENT_URL/ADMIN_URL say localhost.
+ */
+export function isAllowedOrigin(origin: string): boolean {
+  if (env.corsOrigins.includes(origin)) return true;
+  if (!env.isProduction && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) return true;
+  return false;
+}
+
+/**
  * CSRF defence for cookie auth.
  * With SameSite=None (required cross-site on *.vercel.app) the cookie is sent
  * on cross-site POSTs, so we verify the Origin header against the allowlist.
@@ -55,7 +66,7 @@ export function csrfOriginCheck(req: Request, res: Response, next: NextFunction)
   const origin = req.headers.origin;
   if (!origin) return next();
 
-  if (!env.corsOrigins.includes(origin)) {
+  if (!isAllowedOrigin(origin)) {
     fail(res, 'Request blocked: origin not allowed', 403);
     return;
   }

@@ -1,21 +1,16 @@
 // admin/src/pages/Posts.tsx
-import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Plus,
   Search,
-  Filter,
   Eye,
   Edit,
   Trash2,
-  Copy,
   MoreVertical,
   Check,
   X,
   FileText,
-  Calendar,
-  User,
-  Tag,
   Clock,
   Loader2,
   ArrowUpDown
@@ -26,7 +21,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'react-hot-toast';
 
 interface Post {
-  _id: string;
+  id: string;
   title: string;
   slug: string;
   status: 'draft' | 'published' | 'archived';
@@ -41,30 +36,29 @@ interface Post {
 }
 
 export const Posts: React.FC = () => {
-  const navigate = useNavigate();
   const { posts, deletePost, togglePublish, isLoading } = usePosts();
   const { categories } = useCategories();
   
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchParams] = useSearchParams();
+  const [searchTerm, setSearchTerm] = useState(searchParams.get('search') ?? '');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [sortBy, setSortBy] = useState<string>('createdAt');
+  const [sortBy] = useState<string>('createdAt');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [selectedPosts, setSelectedPosts] = useState<string[]>([]);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [postToDelete, setPostToDelete] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
-  const [total, setTotal] = useState(0);
 
   // Filter and sort posts
   const filteredPosts = posts
     .filter(post => {
       const matchesSearch = post.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        post.author.name.toLowerCase().includes(searchTerm.toLowerCase());
+        (post.author?.name ?? '').toLowerCase().includes(searchTerm.toLowerCase());
       const matchesStatus = statusFilter === 'all' || post.status === statusFilter;
       const matchesCategory = categoryFilter === 'all' || 
-        post.categories.some(cat => cat._id === categoryFilter || cat.slug === categoryFilter);
+        post.categories.some(cat => cat.id === categoryFilter || cat.slug === categoryFilter);
       return matchesSearch && matchesStatus && matchesCategory;
     })
     .sort((a, b) => {
@@ -184,7 +178,7 @@ export const Posts: React.FC = () => {
         >
           <option value="all">All Categories</option>
           {categories.map(cat => (
-            <option key={cat._id} value={cat._id}>{cat.name}</option>
+            <option key={cat.id} value={cat.id}>{cat.name}</option>
           ))}
         </select>
 
@@ -219,7 +213,7 @@ export const Posts: React.FC = () => {
                     checked={selectedPosts.length === paginatedPosts.length && paginatedPosts.length > 0}
                     onChange={(e) => {
                       if (e.target.checked) {
-                        setSelectedPosts(paginatedPosts.map(p => p._id));
+                        setSelectedPosts(paginatedPosts.map(p => p.id));
                       } else {
                         setSelectedPosts([]);
                       }
@@ -268,16 +262,16 @@ export const Posts: React.FC = () => {
                 paginatedPosts.map((post) => {
                   const statusBadge = getStatusBadge(post.status);
                   return (
-                    <tr key={post._id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                    <tr key={post.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
                       <td className="px-4 py-3">
                         <input
                           type="checkbox"
-                          checked={selectedPosts.includes(post._id)}
+                          checked={selectedPosts.includes(post.id)}
                           onChange={(e) => {
                             if (e.target.checked) {
-                              setSelectedPosts(prev => [...prev, post._id]);
+                              setSelectedPosts(prev => [...prev, post.id]);
                             } else {
-                              setSelectedPosts(prev => prev.filter(id => id !== post._id));
+                              setSelectedPosts(prev => prev.filter(id => id !== post.id));
                             }
                           }}
                           className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
@@ -294,7 +288,7 @@ export const Posts: React.FC = () => {
                           )}
                           <div>
                             <Link
-                              to={`/posts/edit/${post._id}`}
+                              to={`/posts/edit/${post.id}`}
                               className="text-sm font-medium text-gray-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400"
                             >
                               {post.title}
@@ -325,7 +319,7 @@ export const Posts: React.FC = () => {
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">
                           {post.categories.map(cat => (
-                            <span key={cat._id} className="text-xs px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 rounded-full">
+                            <span key={cat.id} className="text-xs px-2 py-0.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 rounded-full">
                               {cat.name}
                             </span>
                           ))}
@@ -351,14 +345,14 @@ export const Posts: React.FC = () => {
                             <Eye className="w-4 h-4" />
                           </Link>
                           <Link
-                            to={`/posts/edit/${post._id}`}
+                            to={`/posts/edit/${post.id}`}
                             className="p-1.5 text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
                             title="Edit"
                           >
                             <Edit className="w-4 h-4" />
                           </Link>
                           <button
-                            onClick={() => handleTogglePublish(post._id, post.status)}
+                            onClick={() => handleTogglePublish(post.id, post.status)}
                             className={`p-1.5 transition-colors ${
                               post.status === 'published'
                                 ? 'text-gray-400 hover:text-yellow-600 dark:hover:text-yellow-400'
@@ -370,7 +364,7 @@ export const Posts: React.FC = () => {
                           </button>
                           <button
                             onClick={() => {
-                              setPostToDelete(post._id);
+                              setPostToDelete(post.id);
                               setShowDeleteModal(true);
                             }}
                             className="p-1.5 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"

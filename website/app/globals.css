@@ -1,0 +1,93 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  .dark {
+    color-scheme: dark;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply bg-white text-gray-900 antialiased dark:bg-gray-950 dark:text-gray-100;
+  }
+
+  ::selection {
+    @apply bg-brand-600/20;
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-6xl px-4 md:px-6;
+  }
+
+  .badge {
+    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
+  }
+
+  .prose-corepress {
+    @apply text-[1.0625rem] leading-8 text-gray-700 dark:text-gray-300;
+  }
+
+  .prose-corepress h2 {
+    @apply mb-3 mt-10 text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100;
+  }
+
+  .prose-corepress h3 {
+    @apply mb-2 mt-8 text-xl font-semibold text-gray-900 dark:text-gray-100;
+  }
+
+  .prose-corepress p {
+    @apply mb-5;
+  }
+
+  .prose-corepress a {
+    @apply text-brand-600 underline decoration-brand-300 underline-offset-2 hover:text-brand-700 dark:text-brand-300;
+  }
+
+  .prose-corepress ul {
+    @apply mb-5 list-disc space-y-1 pl-6;
+  }
+
+  .prose-corepress ol {
+    @apply mb-5 list-decimal space-y-1 pl-6;
+  }
+
+  .prose-corepress blockquote {
+    @apply my-6 border-l-4 border-brand-300 pl-5 italic text-gray-600 dark:border-brand-700 dark:text-gray-400;
+  }
+
+  .prose-corepress pre {
+    @apply my-6 overflow-x-auto rounded-xl bg-gray-900 p-5 text-sm text-gray-100;
+  }
+
+  .prose-corepress code {
+    @apply rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-gray-800;
+  }
+
+  .prose-corepress pre code {
+    @apply bg-transparent p-0;
+  }
+
+  .prose-corepress img {
+    @apply my-8 rounded-xl;
+  }
+
+  .prose-corepress table {
+    @apply my-6 w-full border-collapse text-sm;
+  }
+
+  .prose-corepress th,
+  .prose-corepress td {
+    @apply border border-gray-200 px-3 py-2 text-left dark:border-gray-800;
+  }
+}

@@ -1,4 +1,5 @@
 // admin/src/pages/Media.tsx
+import { apiFetch } from '../api/client';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Upload,
@@ -14,17 +15,13 @@ import {
   X,
   Check,
   Eye,
-  Info,
-  Calendar,
-  User
+  Info
 } from 'lucide-react';
-import { useMedia } from '../hooks/useMedia';
-import { useAuth } from '../hooks/useAuth';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'react-hot-toast';
 
 interface MediaItem {
-  _id: string;
+  id: string;
   fileName: string;
   fileUrl: string;
   fileType: string;
@@ -38,7 +35,6 @@ interface MediaItem {
 }
 
 export const Media: React.FC = () => {
-  const { user } = useAuth();
   const [media, setMedia] = useState<MediaItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -57,17 +53,14 @@ export const Media: React.FC = () => {
   const loadMedia = useCallback(async () => {
     setIsLoading(true);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/media?page=${page}&limit=${limit}&search=${searchTerm}`,
         {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem('token')}`
-          }
         }
       );
-      const data = await response.json();
+      const data = await response;
       if (data.success) {
-        setMedia(data.data.media);
+        setMedia(data.data.data);
         setTotal(data.data.pagination.total);
       }
     } catch (error) {
@@ -86,32 +79,34 @@ export const Media: React.FC = () => {
     setPage(1);
   }, []);
 
+  // The API accepts one file per request (Vercel's 4.5 MB body cap),
+  // so multiple selections are uploaded sequentially.
   const handleFileUpload = async (files: FileList) => {
-    const formData = new FormData();
-    for (let i = 0; i < files.length; i++) {
-      formData.append('files', files[i]);
-    }
-
     setIsUploading(true);
     setUploadProgress(0);
 
-    try {
-      const response = await fetch('/api/media/upload', {
-        method: 'POST',
-        body: formData,
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token')}`
-        }
-      });
+    const uploaded: MediaItem[] = [];
 
-      const data = await response.json();
-      if (data.success) {
-        setMedia(prev => [...data.data, ...prev]);
-        toast.success(`${data.data.length} file(s) uploaded successfully`);
-        setShowUpload(false);
+    try {
+      for (let i = 0; i < files.length; i += 1) {
+        const formData = new FormData();
+        formData.append('file', files[i]);
+
+        const data = await apiFetch<MediaItem>('/api/media/upload', {
+          method: 'POST',
+          body: formData,
+        });
+
+        uploaded.push(data.data);
+        setUploadProgress(Math.round(((i + 1) / files.length) * 100));
       }
+
+      setMedia((prev) => [...uploaded, ...prev]);
+      setTotal((prev) => prev + uploaded.length);
+      toast.success(`${uploaded.length} file(s) uploaded`);
+      setShowUpload(false);
     } catch (error) {
-      toast.error('Failed to upload files');
+      toast.error(error instanceof Error ? error.message : 'Failed to upload files');
     } finally {
       setIsUploading(false);
       setUploadProgress(0);
@@ -120,14 +115,11 @@ export const Media: React.FC = () => {
 
   const handleDelete = async (id: string) => {
     try {
-      const response = await fetch(`/api/media/${id}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token')}`
-        }
+      const response = await apiFetch(`/api/media/${id}`, {
+        method: 'DELETE'
       });
-      if (response.ok) {
-        setMedia(prev => prev.filter(item => item._id !== id));
+      if (response.success) {
+        setMedia(prev => prev.filter(item => item.id !== id));
         setSelectedItems(prev => prev.filter(item => item !== id));
         toast.success('File deleted successfully');
       }
@@ -143,13 +135,10 @@ export const Media: React.FC = () => {
     try {
       await Promise.all(selectedItems.map(id => 
         fetch(`/api/media/${id}`, {
-          method: 'DELETE',
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem('token')}`
-          }
+          method: 'DELETE'
         })
       ));
-      setMedia(prev => prev.filter(item => !selectedItems.includes(item._id)));
+      setMedia(prev => prev.filter(item => !selectedItems.includes(item.id)));
       setSelectedItems([]);
       toast.success(`${selectedItems.length} file(s) deleted successfully`);
     } catch (error) {
@@ -310,17 +299,17 @@ export const Media: React.FC = () => {
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 p-4">
             {media.map((item) => (
               <div
-                key={item._id}
+                key={item.id}
                 className={`group relative rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
-                  selectedItems.includes(item._id)
+                  selectedItems.includes(item.id)
                     ? 'border-blue-500 ring-2 ring-blue-500 ring-offset-2'
                     : 'border-transparent hover:border-blue-300'
                 }`}
                 onClick={() => {
                   setSelectedItems(prev =>
-                    prev.includes(item._id)
-                      ? prev.filter(id => id !== item._id)
-                      : [...prev, item._id]
+                    prev.includes(item.id)
+                      ? prev.filter(id => id !== item.id)
+                      : [...prev, item.id]
                   );
                 }}
                 onDoubleClick={() => setSelectedItem(item)}
@@ -339,7 +328,7 @@ export const Media: React.FC = () => {
                   )}
                 </div>
                 
-                {selectedItems.includes(item._id) && (
+                {selectedItems.includes(item.id) && (
                   <div className="absolute top-2 right-2 w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center">
                     <Check className="w-4 h-4 text-white" />
                   </div>
@@ -362,7 +351,7 @@ export const Media: React.FC = () => {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      setItemToDelete(item._id);
+                      setItemToDelete(item.id);
                       setShowDeleteModal(true);
                     }}
                     className="p-1 bg-white/90 dark:bg-gray-800/90 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/30"
@@ -377,21 +366,21 @@ export const Media: React.FC = () => {
           <div className="divide-y divide-gray-200 dark:divide-gray-700">
             {media.map((item) => (
               <div
-                key={item._id}
+                key={item.id}
                 className={`flex items-center gap-4 p-4 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors cursor-pointer ${
-                  selectedItems.includes(item._id) ? 'bg-blue-50 dark:bg-blue-900/20' : ''
+                  selectedItems.includes(item.id) ? 'bg-blue-50 dark:bg-blue-900/20' : ''
                 }`}
                 onClick={() => {
                   setSelectedItems(prev =>
-                    prev.includes(item._id)
-                      ? prev.filter(id => id !== item._id)
-                      : [...prev, item._id]
+                    prev.includes(item.id)
+                      ? prev.filter(id => id !== item.id)
+                      : [...prev, item.id]
                   );
                 }}
               >
                 <input
                   type="checkbox"
-                  checked={selectedItems.includes(item._id)}
+                  checked={selectedItems.includes(item.id)}
                   onChange={() => {}}
                   className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                   onClick={(e) => e.stopPropagation()}
@@ -443,7 +432,7 @@ export const Media: React.FC = () => {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      setItemToDelete(item._id);
+                      setItemToDelete(item.id);
                       setShowDeleteModal(true);
                     }}
                     className="p-1.5 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
@@ -629,7 +618,7 @@ export const Media: React.FC = () => {
                 </a>
                 <button
                   onClick={() => {
-                    setItemToDelete(selectedItem._id);
+                    setItemToDelete(selectedItem.id);
                     setShowDeleteModal(true);
                     setSelectedItem(null);
                   }}

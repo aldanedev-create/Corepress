@@ -10,6 +10,26 @@ import { slugify, uniqueSlug } from '../utils/slug';
 import { logActivity } from '../services/activity.service';
 import type { AuthenticatedRequest } from '../types/express';
 
+
+/**
+ * Published post counts per category, in one grouped query.
+ * A correlated subquery here produced unqualified column references and always
+ * returned zero, so the aggregate is computed separately and merged in memory.
+ */
+async function publishedCounts(): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ categoryId: posts.categoryId, count: sql<number>`count(*)::int` })
+    .from(posts)
+    .where(eq(posts.status, 'published'))
+    .groupBy(posts.categoryId);
+
+  const map = new Map<string, number>();
+  for (const row of rows) {
+    if (row.categoryId) map.set(row.categoryId, row.count);
+  }
+  return map;
+}
+
 export const createCategorySchema = z.object({
   name: z.string().min(2).max(50),
   description: z.string().max(500).optional(),
@@ -23,52 +43,36 @@ export const createCategorySchema = z.object({
 export const updateCategorySchema = createCategorySchema.partial();
 
 export async function listCategories(_req: Request, res: Response): Promise<Response> {
-  const rows = await db
-    .select({
-      category: categories,
-      postCount: sql<number>`(
-        select count(*)::int from ${posts}
-        where ${posts.categoryId} = ${categories.id} and ${posts.status} = 'published'
-      )`,
-    })
-    .from(categories)
-    .orderBy(asc(categories.name));
+  const [rows, counts] = await Promise.all([
+    db.select().from(categories).orderBy(asc(categories.name)),
+    publishedCounts(),
+  ]);
 
-  return ok(res, rows.map((row) => serializeCategory(row.category, row.postCount)));
+  return ok(res, rows.map((row) => serializeCategory(row, counts.get(row.id) ?? 0)));
 }
 
 export async function getCategory(req: Request, res: Response): Promise<Response> {
   const [row] = await db
-    .select({
-      category: categories,
-      postCount: sql<number>`(
-        select count(*)::int from ${posts}
-        where ${posts.categoryId} = ${categories.id} and ${posts.status} = 'published'
-      )`,
-    })
+    .select()
     .from(categories)
     .where(eq(categories.id, req.params.id as string))
     .limit(1);
 
   if (!row) throw notFound('Category not found');
-  return ok(res, serializeCategory(row.category, row.postCount));
+  const counts = await publishedCounts();
+  return ok(res, serializeCategory(row, counts.get(row.id) ?? 0));
 }
 
 export async function getCategoryBySlug(req: Request, res: Response): Promise<Response> {
   const [row] = await db
-    .select({
-      category: categories,
-      postCount: sql<number>`(
-        select count(*)::int from ${posts}
-        where ${posts.categoryId} = ${categories.id} and ${posts.status} = 'published'
-      )`,
-    })
+    .select()
     .from(categories)
     .where(eq(categories.slug, req.params.slug as string))
     .limit(1);
 
   if (!row) throw notFound('Category not found');
-  return ok(res, serializeCategory(row.category, row.postCount));
+  const counts = await publishedCounts();
+  return ok(res, serializeCategory(row, counts.get(row.id) ?? 0));
 }
 
 interface TreeNode {

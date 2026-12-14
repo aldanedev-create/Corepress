@@ -4,32 +4,22 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Save,
-  Eye,
-  Globe,
   Image as ImageIcon,
-  Tag,
-  FolderTree,
-  Calendar,
-  User,
   Loader2,
-  AlertCircle,
-  Check,
   X,
-  Plus,
   Trash2
 } from 'lucide-react';
 import { Editor } from '../components/Editor';
 import { MediaPicker } from '../components/MediaPicker';
 import { usePosts } from '../hooks/usePosts';
 import { useCategories } from '../hooks/useCategories';
-import { useAuth } from '../hooks/useAuth';
 import { toast } from 'react-hot-toast';
 
 interface PostFormData {
   title: string;
   content: any;
   excerpt: string;
-  status: 'draft' | 'published';
+  status: 'draft' | 'published' | 'archived';
   featuredImage: string;
   categories: string[];
   tags: string[];
@@ -40,8 +30,7 @@ interface PostFormData {
 export const CreatePost: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
-  const { createPost, updatePost, getPost, isLoading } = usePosts();
+  const { createPost, updatePost, getPost } = usePosts();
   const { categories } = useCategories();
   
   const isEditing = !!id;
@@ -75,7 +64,7 @@ export const CreatePost: React.FC = () => {
             excerpt: post.excerpt || '',
             status: post.status,
             featuredImage: post.featuredImage || '',
-            categories: post.categories.map((c: any) => c._id || c),
+            categories: post.categories.map((c: any) => c.id || c),
             tags: post.tags || [],
             seoTitle: post.seoTitle || '',
             seoDescription: post.seoDescription || ''
@@ -376,11 +365,11 @@ export const CreatePost: React.FC = () => {
             <h3 className="font-medium text-gray-900 dark:text-white mb-3">Categories</h3>
             <div className="space-y-2">
               {categories.map(cat => (
-                <label key={cat._id} className="flex items-center gap-2 cursor-pointer">
+                <label key={cat.id} className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={formData.categories.includes(cat._id)}
-                    onChange={() => handleCategoryToggle(cat._id)}
+                    checked={formData.categories.includes(cat.id)}
+                    onChange={() => handleCategoryToggle(cat.id)}
                     className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                   />
                   <span className="text-sm text-gray-700 dark:text-gray-300">{cat.name}</span>

@@ -1,4 +1,5 @@
 // admin/src/pages/Dashboard.tsx
+import { apiFetch } from '../api/client';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -16,7 +17,6 @@ import {
   MoreVertical
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { usePosts } from '../hooks/usePosts';
 import { formatDistanceToNow } from 'date-fns';
 
 interface DashboardStats {
@@ -29,7 +29,6 @@ interface DashboardStats {
 
 export const Dashboard: React.FC = () => {
   const { user } = useAuth();
-  const { posts } = usePosts();
   const [stats, setStats] = useState<DashboardStats>({
     posts: { total: 0, published: 0, drafts: 0 },
     pages: { total: 0, published: 0 },
@@ -44,25 +43,19 @@ export const Dashboard: React.FC = () => {
     const fetchDashboardData = async () => {
       try {
         // Fetch stats
-        const statsResponse = await fetch('/api/stats', {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem('token')}`
-          }
+        const statsResponse = await apiFetch('/api/stats', {
         });
-        const statsData = await statsResponse.json();
+        const statsData = statsResponse;
         if (statsData.success) {
           setStats(statsData.data);
         }
 
         // Fetch recent posts
-        const postsResponse = await fetch('/api/posts?limit=5&status=published', {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem('token')}`
-          }
+        const postsResponse = await apiFetch('/api/posts?limit=5&status=published', {
         });
-        const postsData = await postsResponse.json();
+        const postsData = postsResponse;
         if (postsData.success) {
-          setRecentPosts(postsData.data.posts);
+          setRecentPosts(postsData.data.data);
         }
       } catch (error) {
         console.error('Failed to fetch dashboard data:', error);
@@ -125,7 +118,7 @@ export const Dashboard: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">
-            Welcome back, {user?.name?.split(' ')[0] || 'User'}! 👋
+            Welcome back, {user?.name || 'there'}
           </h1>
           <p className="text-gray-600 dark:text-gray-400 mt-1">
             Here's what's happening with your site today.
@@ -256,12 +249,12 @@ export const Dashboard: React.FC = () => {
           ) : (
             recentPosts.map((post) => (
               <div
-                key={post._id}
+                key={post.id}
                 className="flex items-center gap-4 p-4 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
               >
                 <div className="flex-1 min-w-0">
                   <Link
-                    to={`/posts/edit/${post._id}`}
+                    to={`/posts/edit/${post.id}`}
                     className="text-sm font-medium text-gray-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400"
                   >
                     {post.title}

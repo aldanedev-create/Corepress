@@ -1,221 +1,81 @@
-// website/components/Footer.tsx
 import Link from 'next/link';
-import {
-  Github,
-  Twitter,
-  Youtube,
-  Instagram,
-  Linkedin,
-  Mail,
-  Phone,
-  MapPin,
-} from 'lucide-react';
+import { Github, Linkedin, Twitter, Youtube } from 'lucide-react';
+import type { SiteSettings } from '@/lib/api';
 
-interface FooterProps {
-  settings: any;
-}
-
-export function Footer({ settings }: FooterProps) {
-  const currentYear = new Date().getFullYear();
+export function Footer({ settings }: { settings: SiteSettings }) {
+  const socials = [
+    { href: settings.githubUrl, label: 'GitHub', Icon: Github },
+    { href: settings.twitterUrl, label: 'Twitter', Icon: Twitter },
+    { href: settings.linkedinUrl, label: 'LinkedIn', Icon: Linkedin },
+    { href: settings.youtubeUrl, label: 'YouTube', Icon: Youtube },
+  ].filter((social) => Boolean(social.href));
 
   return (
-    <footer className="bg-gray-50 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
-      <div className="container py-12">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-          {/* Brand */}
-          <div>
-            <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4">
-              {settings.siteName || 'CorePress CMS'}
-            </h3>
-            <p className="text-gray-600 dark:text-gray-400 text-sm">
-              {settings.siteDescription || 'Modern Headless Content Management System'}
-            </p>
-            {/* Social Links */}
-            <div className="flex gap-3 mt-4">
-              {settings.twitterUrl && (
+    <footer className="mt-20 border-t border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-950">
+      <div className="container-page flex flex-col gap-8 py-12 md:flex-row md:justify-between">
+        <div className="max-w-sm">
+          <p className="text-base font-semibold text-gray-900 dark:text-gray-100">
+            {settings.siteName}
+          </p>
+          <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-400">
+            {settings.siteDescription}
+          </p>
+          {socials.length > 0 && (
+            <div className="mt-4 flex gap-3">
+              {socials.map(({ href, label, Icon }) => (
                 <a
-                  href={settings.twitterUrl}
+                  key={label}
+                  href={href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="p-2 bg-gray-200 dark:bg-gray-700 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+                  className="rounded-lg p-2 text-gray-500 hover:bg-gray-200 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
+                  aria-label={label}
                 >
-                  <Twitter className="w-4 h-4" />
+                  <Icon className="h-4 w-4" />
                 </a>
-              )}
-              {settings.githubUrl && (
-                <a
-                  href={settings.githubUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-2 bg-gray-200 dark:bg-gray-700 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-                >
-                  <Github className="w-4 h-4" />
-                </a>
-              )}
-              {settings.youtubeUrl && (
-                <a
-                  href={settings.youtubeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-2 bg-gray-200 dark:bg-gray-700 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-                >
-                  <Youtube className="w-4 h-4" />
-                </a>
-              )}
-              {settings.instagramUrl && (
-                <a
-                  href={settings.instagramUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-2 bg-gray-200 dark:bg-gray-700 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-                >
-                  <Instagram className="w-4 h-4" />
-                </a>
-              )}
-              {settings.linkedinUrl && (
-                <a
-                  href={settings.linkedinUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-2 bg-gray-200 dark:bg-gray-700 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-                >
-                  <Linkedin className="w-4 h-4" />
-                </a>
-              )}
+              ))}
             </div>
-          </div>
+          )}
+        </div>
 
-          {/* Quick Links */}
+        <div className="flex gap-12 text-sm">
           <div>
-            <h4 className="font-semibold text-gray-900 dark:text-white mb-4">
-              Quick Links
-            </h4>
-            <ul className="space-y-2 text-sm">
-              <li>
-                <Link
-                  href="/blog"
-                  className="text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-                >
-                  Blog
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/about"
-                  className="text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-                >
-                  About
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/contact"
-                  className="text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-                >
-                  Contact
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/privacy"
-                  className="text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-                >
-                  Privacy Policy
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/terms"
-                  className="text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-                >
-                  Terms of Service
-                </Link>
-              </li>
+            <p className="font-medium text-gray-900 dark:text-gray-100">Site</p>
+            <ul className="mt-3 space-y-2 text-gray-600 dark:text-gray-400">
+              {settings.navigationMenu.map((item) => (
+                <li key={item.id}>
+                  <Link href={item.url} className="hover:text-brand-600 dark:hover:text-brand-300">
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
-          {/* Contact Info */}
           <div>
-            <h4 className="font-semibold text-gray-900 dark:text-white mb-4">
-              Contact Info
-            </h4>
-            <ul className="space-y-3 text-sm">
+            <p className="font-medium text-gray-900 dark:text-gray-100">Contact</p>
+            <ul className="mt-3 space-y-2 text-gray-600 dark:text-gray-400">
               {settings.contactEmail && (
-                <li className="flex items-center gap-3 text-gray-600 dark:text-gray-400">
-                  <Mail className="w-4 h-4 flex-shrink-0" />
-                  <a href={`mailto:${settings.contactEmail}`}>
+                <li>
+                  <a href={`mailto:${settings.contactEmail}`} className="hover:text-brand-600">
                     {settings.contactEmail}
                   </a>
                 </li>
               )}
-              {settings.contactPhone && (
-                <li className="flex items-center gap-3 text-gray-600 dark:text-gray-400">
-                  <Phone className="w-4 h-4 flex-shrink-0" />
-                  <a href={`tel:${settings.contactPhone}`}>
-                    {settings.contactPhone}
-                  </a>
-                </li>
-              )}
-              {settings.contactAddress && (
-                <li className="flex items-start gap-3 text-gray-600 dark:text-gray-400">
-                  <MapPin className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                  <span>{settings.contactAddress}</span>
-                </li>
+              {settings.contactPhone && <li>{settings.contactPhone}</li>}
+              {settings.contactAddress && <li className="max-w-[14rem]">{settings.contactAddress}</li>}
+              {!settings.contactEmail && !settings.contactPhone && !settings.contactAddress && (
+                <li>Set contact details in the admin.</li>
               )}
             </ul>
           </div>
-
-          {/* Newsletter */}
-          <div>
-            <h4 className="font-semibold text-gray-900 dark:text-white mb-4">
-              Newsletter
-            </h4>
-            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
-              Subscribe to get the latest updates
-            </p>
-            <form className="flex flex-col gap-2">
-              <input
-                type="email"
-                placeholder="Enter your email"
-                className="px-4 py-2 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
-              >
-                Subscribe
-              </button>
-            </form>
-          </div>
         </div>
+      </div>
 
-        {/* Bottom Bar */}
-        <div className="mt-8 pt-8 border-t border-gray-200 dark:border-gray-700 flex flex-col md:flex-row items-center justify-between gap-4">
-          <p className="text-sm text-gray-600 dark:text-gray-400">
-            {settings.footerText ||
-              `© ${currentYear} ${settings.siteName || 'CorePress CMS'}. All rights reserved.`}
-          </p>
-          <div className="flex items-center gap-4 text-sm">
-            <Link
-              href="/privacy"
-              className="text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-            >
-              Privacy
-            </Link>
-            <Link
-              href="/terms"
-              className="text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-            >
-              Terms
-            </Link>
-            <Link
-              href="/sitemap.xml"
-              className="text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-            >
-              Sitemap
-            </Link>
-          </div>
-        </div>
+      <div className="border-t border-gray-200 py-6 dark:border-gray-800">
+        <p className="container-page text-xs text-gray-500 dark:text-gray-400">
+          {settings.footerText}
+        </p>
       </div>
     </footer>
   );

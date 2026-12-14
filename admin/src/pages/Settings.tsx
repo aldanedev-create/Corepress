@@ -1,4 +1,5 @@
 // admin/src/pages/Settings.tsx
+import { apiFetch } from '../api/client';
 import React, { useState, useEffect } from 'react';
 import {
   Save,
@@ -8,18 +9,13 @@ import {
   Users,
   Shield,
   Code,
-  Database,
-  Clock,
   Layout,
-  Image,
-  Menu,
   FileText,
   RefreshCw,
   Loader2,
   Check,
   AlertCircle
 } from 'lucide-react';
-import { useAuth } from '../hooks/useAuth';
 import { toast } from 'react-hot-toast';
 
 interface SettingsData {
@@ -73,7 +69,6 @@ interface SettingsData {
 }
 
 export const Settings: React.FC = () => {
-  const { user } = useAuth();
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -83,12 +78,9 @@ export const Settings: React.FC = () => {
   useEffect(() => {
     const fetchSettings = async () => {
       try {
-        const response = await fetch('/api/settings', {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem('token')}`
-          }
+        const response = await apiFetch('/api/settings', {
         });
-        const data = await response.json();
+        const data = await response;
         if (data.success) {
           setSettings(data.data);
         }
@@ -126,15 +118,11 @@ export const Settings: React.FC = () => {
 
     setIsSaving(true);
     try {
-      const response = await fetch('/api/settings', {
+      const response = await apiFetch('/api/settings', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`
-        },
         body: JSON.stringify(settings)
       });
-      const data = await response.json();
+      const data = await response;
       if (data.success) {
         setSaved(true);
         toast.success('Settings updated successfully');
@@ -151,13 +139,10 @@ export const Settings: React.FC = () => {
     if (!confirm('Are you sure you want to reset all settings to default?')) return;
     
     try {
-      const response = await fetch('/api/settings/reset', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token')}`
-        }
+      const response = await apiFetch('/api/settings/reset', {
+        method: 'POST'
       });
-      const data = await response.json();
+      const data = await response;
       if (data.success) {
         setSettings(data.data);
         toast.success('Settings reset to default');

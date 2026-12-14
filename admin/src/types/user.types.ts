@@ -9,11 +9,11 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
-  avatar: string;
-  isActive: boolean;
-  lastLogin?: Date;
-  createdAt: Date;
-  updatedAt: Date;
+  avatar: string | null;
+  bio?: string | null;
+  isActive?: boolean;
+  lastLoginAt?: string | null;
+  createdAt?: string;
 }
 
 // Login credentials
@@ -34,8 +34,6 @@ export interface RegisterData {
 // Auth response
 export interface AuthResponse {
   user: User;
-  token: string;
-  refreshToken?: string;
 }
 
 // Password change data

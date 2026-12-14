@@ -16,7 +16,7 @@ import seoRoutes from './routes/seo.routes';
 import userRoutes from './routes/user.routes';
 import { health, stats } from './controllers/health.controller';
 import { errorHandler, notFoundHandler, requestLogger } from './middleware/error';
-import { apiLimiter, csrfOriginCheck } from './middleware/security';
+import { apiLimiter, csrfOriginCheck, isAllowedOrigin } from './middleware/security';
 import { env } from './config/env';
 import { asyncHandler } from './utils/asyncHandler';
 import { authenticate } from './middleware/auth';
@@ -57,7 +57,7 @@ export function createApp(): Express {
     cors({
       origin: (origin, callback) => {
         if (!origin) return callback(null, true);
-        if (env.corsOrigins.includes(origin)) return callback(null, true);
+        if (isAllowedOrigin(origin)) return callback(null, true);
         return callback(new Error(`Origin ${origin} is not allowed`));
       },
       credentials: true,

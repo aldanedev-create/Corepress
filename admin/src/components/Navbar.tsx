@@ -1,21 +1,6 @@
-// admin/src/components/Navbar.tsx
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  Menu,
-  Search,
-  Bell,
-  User,
-  Settings,
-  LogOut,
-  Sun,
-  Moon,
-  ChevronDown,
-  Layout,
-  FileText,
-  Users,
-  HelpCircle
-} from 'lucide-react';
+import { ChevronDown, LogOut, Menu, Moon, Search, Settings, Sun, User } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 
@@ -23,211 +8,135 @@ interface NavbarProps {
   onMenuClick: () => void;
 }
 
+/**
+ * Top bar: mobile menu, post search, theme toggle and the account menu.
+ * Nothing here is mocked: the search box routes to the real posts list.
+ */
 export const Navbar: React.FC<NavbarProps> = ({ onMenuClick }) => {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [notifications, setNotifications] = useState([
-    { id: 1, title: 'New comment on your post', time: '5 min ago', read: false },
-    { id: 2, title: 'Your post was published', time: '1 hour ago', read: false },
-    { id: 3, title: 'New user registered', time: '2 hours ago', read: true },
-  ]);
   const profileRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLDivElement>(null);
 
-  // Close dropdowns on click outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
         setIsProfileOpen(false);
       }
-      if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
-        setIsSearchOpen(false);
-      }
     };
-
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Handle logout
   const handleLogout = async () => {
     await logout();
     navigate('/login');
   };
 
-  // Mark notification as read
-  const markAsRead = (id: number) => {
-    setNotifications(prev =>
-      prev.map(notif =>
-        notif.id === id ? { ...notif, read: true } : notif
-      )
-    );
+  const handleSearch = (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmed = query.trim();
+    navigate(trimmed ? `/posts?search=${encodeURIComponent(trimmed)}` : '/posts');
   };
 
-  // Get unread count
-  const unreadCount = notifications.filter(n => !n.read).length;
-
   return (
-    <header className="sticky top-0 z-30 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
-      <div className="flex items-center justify-between h-16 px-4 md:px-6">
-        {/* Left section */}
+    <header className="sticky top-0 z-30 border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+      <div className="flex h-16 items-center justify-between gap-4 px-4 md:px-6">
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={onMenuClick}
-            className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 lg:hidden"
+            className="rounded-lg p-2 hover:bg-gray-100 lg:hidden dark:hover:bg-gray-800"
+            aria-label="Open navigation"
           >
-            <Menu className="w-5 h-5" />
+            <Menu className="h-5 w-5" />
           </button>
           <Link to="/dashboard" className="flex items-center gap-2 lg:hidden">
-            <Layout className="w-6 h-6 text-blue-600" />
-            <span className="text-lg font-bold">CorePress</span>
+            <span className="grid h-7 w-7 place-items-center rounded bg-primary-600 text-sm font-bold text-white">
+              C
+            </span>
+            <span className="text-lg font-semibold">CorePress</span>
           </Link>
         </div>
 
-        {/* Search */}
-        <div ref={searchRef} className="flex-1 max-w-md mx-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search..."
-              className="w-full pl-9 pr-4 py-2 bg-gray-100 dark:bg-gray-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-              onFocus={() => setIsSearchOpen(true)}
-              onBlur={() => setIsSearchOpen(false)}
-            />
-            {isSearchOpen && (
-              <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 p-2">
-                <div className="text-sm text-gray-500 dark:text-gray-400 p-2">
-                  Type to search...
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <form onSubmit={handleSearch} className="relative max-w-md flex-1" role="search">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search posts…"
+            aria-label="Search posts"
+            className="w-full rounded-lg bg-gray-100 py-2 pl-9 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-gray-800"
+          />
+        </form>
 
-        {/* Right section */}
         <div className="flex items-center gap-2">
-          {/* Theme toggle */}
           <button
+            type="button"
             onClick={toggleTheme}
-            className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+            className="rounded-lg p-2 hover:bg-gray-100 dark:hover:bg-gray-800"
             aria-label="Toggle theme"
           >
-            {theme === 'dark' ? (
-              <Sun className="w-5 h-5" />
-            ) : (
-              <Moon className="w-5 h-5" />
-            )}
+            {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
           </button>
 
-          {/* Notifications */}
-          <div className="relative">
-            <button
-              className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors relative"
-              aria-label="Notifications"
-            >
-              <Bell className="w-5 h-5" />
-              {unreadCount > 0 && (
-                <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
-              )}
-            </button>
-            {/* Notification dropdown */}
-            <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
-              <div className="p-3 border-b border-gray-200 dark:border-gray-700">
-                <h3 className="font-semibold">Notifications</h3>
-              </div>
-              <div className="max-h-80 overflow-y-auto">
-                {notifications.length === 0 ? (
-                  <div className="p-4 text-center text-gray-500 dark:text-gray-400">
-                    No notifications
-                  </div>
-                ) : (
-                  notifications.map((notif) => (
-                    <button
-                      key={notif.id}
-                      onClick={() => markAsRead(notif.id)}
-                      className={`w-full text-left p-3 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors ${
-                        !notif.read ? 'bg-blue-50 dark:bg-blue-900/20' : ''
-                      }`}
-                    >
-                      <p className="text-sm font-medium">{notif.title}</p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                        {notif.time}
-                      </p>
-                    </button>
-                  ))
-                )}
-              </div>
-              <div className="p-2 border-t border-gray-200 dark:border-gray-700">
-                <button className="w-full text-center text-sm text-blue-600 dark:text-blue-400 hover:underline">
-                  View all notifications
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Profile */}
           <div ref={profileRef} className="relative">
             <button
-              onClick={() => setIsProfileOpen(!isProfileOpen)}
-              className="flex items-center gap-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              type="button"
+              onClick={() => setIsProfileOpen((open) => !open)}
+              className="flex items-center gap-2 rounded-lg p-2 hover:bg-gray-100 dark:hover:bg-gray-800"
+              aria-expanded={isProfileOpen}
+              aria-haspopup="menu"
             >
-              <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center">
-                <span className="text-blue-600 dark:text-blue-400 font-semibold text-sm">
-                  {user?.name?.charAt(0).toUpperCase() || 'U'}
-                </span>
-              </div>
-              <ChevronDown className="w-4 h-4 text-gray-500" />
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-primary-100 text-sm font-semibold text-primary-700 dark:bg-primary-900 dark:text-primary-300">
+                {user?.name?.charAt(0).toUpperCase() ?? 'U'}
+              </span>
+              <ChevronDown className="h-4 w-4 text-gray-500" />
             </button>
 
             {isProfileOpen && (
-              <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
-                <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-                  <p className="font-medium text-gray-900 dark:text-white">
-                    {user?.name}
-                  </p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">
-                    {user?.email}
-                  </p>
-                  <span className="inline-block mt-1 px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 rounded-full">
+              <div
+                role="menu"
+                className="absolute right-0 mt-2 w-64 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-800"
+              >
+                <div className="border-b border-gray-200 p-4 dark:border-gray-700">
+                  <p className="font-medium text-gray-900 dark:text-white">{user?.name}</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">{user?.email}</p>
+                  <span className="mt-1 inline-block rounded-full bg-primary-100 px-2 py-0.5 text-xs font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300">
                     {user?.role}
                   </span>
                 </div>
+
                 <div className="py-1">
                   <Link
                     to="/profile"
-                    className="flex items-center gap-3 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                     onClick={() => setIsProfileOpen(false)}
+                    className="flex items-center gap-3 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-700"
                   >
-                    <User className="w-4 h-4" />
+                    <User className="h-4 w-4" />
                     <span>Profile</span>
                   </Link>
-                  <Link
-                    to="/settings"
-                    className="flex items-center gap-3 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                    onClick={() => setIsProfileOpen(false)}
-                  >
-                    <Settings className="w-4 h-4" />
-                    <span>Settings</span>
-                  </Link>
-                  <Link
-                    to="/help"
-                    className="flex items-center gap-3 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                    onClick={() => setIsProfileOpen(false)}
-                  >
-                    <HelpCircle className="w-4 h-4" />
-                    <span>Help</span>
-                  </Link>
+                  {['super_admin', 'admin'].includes(user?.role ?? '') && (
+                    <Link
+                      to="/settings"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-3 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-700"
+                    >
+                      <Settings className="h-4 w-4" />
+                      <span>Settings</span>
+                    </Link>
+                  )}
                   <hr className="my-1 border-gray-200 dark:border-gray-700" />
                   <button
+                    type="button"
                     onClick={handleLogout}
-                    className="flex items-center gap-3 w-full px-4 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                    className="flex w-full items-center gap-3 px-4 py-2 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20"
                   >
-                    <LogOut className="w-4 h-4" />
-                    <span>Logout</span>
+                    <LogOut className="h-4 w-4" />
+                    <span>Sign out</span>
                   </button>
                 </div>
               </div>

@@ -1,188 +1,96 @@
-// website/components/Header.tsx
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import {
-  Menu,
-  X,
-  Sun,
-  Moon,
-  Search,
-  ChevronDown,
-  Layout,
-  Github,
-  Twitter,
-  Youtube,
-} from 'lucide-react';
+import { Menu, Moon, Sun, X } from 'lucide-react';
+import type { SiteSettings } from '@/lib/api';
 
-interface HeaderProps {
-  settings: any;
-}
-
-export function Header({ settings }: HeaderProps) {
+export function Header({ settings }: { settings: SiteSettings }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
-  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  const { resolvedTheme, setTheme } = useTheme();
   const pathname = usePathname();
 
-  useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 10);
-    };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  useEffect(() => setMounted(true), []);
+  useEffect(() => setIsOpen(false), [pathname]);
 
-  const navigation = settings.navigationMenu || [
-    { id: 'home', label: 'Home', url: '/', order: 0 },
-    { id: 'blog', label: 'Blog', url: '/blog', order: 1 },
-    { id: 'about', label: 'About', url: '/about', order: 2 },
-    { id: 'contact', label: 'Contact', url: '/contact', order: 3 },
-  ];
-
-  const isActive = (path: string) => {
-    if (path === '/') {
-      return pathname === path;
-    }
-    return pathname.startsWith(path);
-  };
+  const navigation = settings.navigationMenu;
 
   return (
-    <header
-      className={`sticky top-0 z-50 w-full transition-all duration-300 ${
-        isScrolled
-          ? 'bg-white/90 dark:bg-gray-900/90 backdrop-blur-md shadow-sm'
-          : 'bg-transparent'
-      }`}
-    >
-      <div className="container">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 flex-shrink-0">
-            {settings.siteLogo ? (
-              <img
-                src={settings.siteLogo}
-                alt={settings.siteName}
-                className="h-8 w-auto"
-              />
-            ) : (
-              <Layout className="w-8 h-8 text-blue-600" />
-            )}
-            <span className="text-xl font-bold text-gray-900 dark:text-white">
-              {settings.siteName || 'CorePress'}
+    <header className="sticky top-0 z-40 border-b border-gray-200/70 bg-white/80 backdrop-blur dark:border-gray-800/70 dark:bg-gray-950/80">
+      <div className="container-page flex h-16 items-center justify-between">
+        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
+          {settings.siteLogo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={settings.siteLogo} alt="" className="h-7 w-7 rounded" />
+          ) : (
+            <span className="grid h-7 w-7 place-items-center rounded bg-brand-600 text-sm font-bold text-white">
+              C
             </span>
-          </Link>
+          )}
+          <span className="text-gray-900 dark:text-gray-100">{settings.siteName}</span>
+        </Link>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-1">
-            {navigation.map((item: any) => (
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
+          {navigation.map((item) => {
+            const active = pathname === item.url;
+            return (
               <Link
                 key={item.id}
                 href={item.url}
-                className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  isActive(item.url)
-                    ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400'
-                    : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+                className={`rounded-lg px-3 py-2 text-sm transition-colors ${
+                  active
+                    ? 'bg-gray-100 font-medium text-gray-900 dark:bg-gray-800 dark:text-gray-100'
+                    : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100'
                 }`}
               >
                 {item.label}
               </Link>
-            ))}
-          </nav>
+            );
+          })}
+        </nav>
 
-          {/* Right Actions */}
-          <div className="flex items-center gap-2">
-            {/* Theme Toggle */}
-            <button
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-              aria-label="Toggle theme"
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-5 h-5" />
-              ) : (
-                <Moon className="w-5 h-5" />
-              )}
-            </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+            className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+            aria-label="Toggle theme"
+          >
+            {mounted && resolvedTheme === 'dark' ? (
+              <Sun className="h-4 w-4" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
+          </button>
 
-            {/* Search */}
-            <Link
-              href="/search"
-              className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-            >
-              <Search className="w-5 h-5" />
-            </Link>
-
-            {/* Mobile Menu Button */}
-            <button
-              onClick={() => setIsOpen(!isOpen)}
-              className="md:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-              aria-label="Toggle menu"
-            >
-              {isOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsOpen((open) => !open)}
+            className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 md:hidden dark:text-gray-400 dark:hover:bg-gray-800"
+            aria-label="Toggle menu"
+            aria-expanded={isOpen}
+          >
+            {isOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
         </div>
-
-        {/* Mobile Navigation */}
-        {isOpen && (
-          <div className="md:hidden py-4 border-t border-gray-200 dark:border-gray-800">
-            <nav className="flex flex-col gap-1">
-              {navigation.map((item: any) => (
-                <Link
-                  key={item.id}
-                  href={item.url}
-                  onClick={() => setIsOpen(false)}
-                  className={`px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-                    isActive(item.url)
-                      ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400'
-                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
-
-            {/* Social Links */}
-            <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-800 flex items-center gap-2">
-              {settings.twitterUrl && (
-                <a
-                  href={settings.twitterUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors"
-                >
-                  <Twitter className="w-5 h-5" />
-                </a>
-              )}
-              {settings.githubUrl && (
-                <a
-                  href={settings.githubUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors"
-                >
-                  <Github className="w-5 h-5" />
-                </a>
-              )}
-              {settings.youtubeUrl && (
-                <a
-                  href={settings.youtubeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300 transition-colors"
-                >
-                  <Youtube className="w-5 h-5" />
-                </a>
-              )}
-            </div>
-          </div>
-        )}
       </div>
+
+      {isOpen && (
+        <nav className="border-t border-gray-200 px-4 py-3 md:hidden dark:border-gray-800" aria-label="Mobile">
+          {navigation.map((item) => (
+            <Link
+              key={item.id}
+              href={item.url}
+              className="block rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      )}
     </header>
   );
 }

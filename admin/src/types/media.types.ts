@@ -2,7 +2,7 @@
 
 // Media interface
 export interface Media {
-  _id: string;
+  id: string;
   fileName: string;
   fileUrl: string;
   fileType: string;
@@ -13,7 +13,7 @@ export interface Media {
   height?: number;
   format?: string;
   uploadedBy: {
-    _id: string;
+    id: string;
     name: string;
     email: string;
   };
@@ -60,7 +60,7 @@ export interface MediaStats {
   totalSize: number;
   totalSizeMB: string;
   byType: Array<{
-    _id: string;
+    id: string;
     count: number;
     totalSize: number;
   }>;
@@ -180,3 +180,15 @@ export const getOptimizedUrl = (media: Media): string => {
 export const getThumbnailUrl = (media: Media): string => {
   return media.thumbnailUrl || media.fileUrl;
 };
+
+export interface PaginatedResponse<T> {
+  data: T[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasNext: boolean;
+    hasPrev: boolean;
+  };
+}
