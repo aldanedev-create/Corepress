@@ -1,183 +1,99 @@
-# python-services/app/image_optimizer.py
-import io
-import os
-from PIL import Image, ImageEnhance, ImageFilter
-from typing import Optional, Dict, Any, Tuple
-import cv2
-import numpy as np
+"""Heuristic spam scoring for submitted content.
 
-class ImageOptimizer:
-    def __init__(self):
-        self.supported_formats = ['JPEG', 'PNG', 'WEBP', 'AVIF']
-        self.max_image_size = 50 * 1024 * 1024  # 50MB
-    
-    def is_available(self) -> bool:
-        """Check if image optimizer is available."""
-        return True
-    
-    async def optimize(
-        self,
-        image_data: bytes,
-        width: Optional[int] = None,
-        height: Optional[int] = None,
-        quality: int = 80,
-        format: str = "webp"
-    ) -> Dict[str, Any]:
-        """Optimize an image."""
-        try:
-            # Open image
-            img = Image.open(io.BytesIO(image_data))
-            original_format = img.format
-            
-            # Convert to RGB if necessary
-            if img.mode in ('RGBA', 'LA', 'P'):
-                img = img.convert('RGB')
-            
-            # Resize if dimensions provided
-            if width or height:
-                original_width, original_height = img.size
-                
-                if width and not height:
-                    ratio = width / original_width
-                    height = int(original_height * ratio)
-                elif height and not width:
-                    ratio = height / original_height
-                    width = int(original_width * ratio)
-                elif width and height:
-                    # Maintain aspect ratio
-                    ratio = min(width / original_width, height / original_height)
-                    width = int(original_width * ratio)
-                    height = int(original_height * ratio)
-                
-                img = img.resize((width, height), Image.Resampling.LANCZOS)
-            
-            # Save to buffer with optimization
-            buffer = io.BytesIO()
-            save_format = format.upper()
-            
-            if save_format == 'JPEG':
-                img.save(buffer, format=save_format, quality=quality, optimize=True)
-            elif save_format == 'WEBP':
-                img.save(buffer, format=save_format, quality=quality, method=6)
-            elif save_format == 'AVIF':
-                # AVIF support requires Pillow with AVIF support
-                img.save(buffer, format=save_format, quality=quality)
-            else:
-                img.save(buffer, format=save_format, optimize=True)
-            
-            optimized_data = buffer.getvalue()
-            
-            return {
-                "data": optimized_data,
-                "width": img.width,
-                "height": img.height,
-                "format": save_format.lower(),
-                "size": len(optimized_data),
-                "mime_type": f"image/{save_format.lower()}"
-            }
-        except Exception as e:
-            raise Exception(f"Image optimization failed: {str(e)}")
-    
-    async def resize(
-        self,
-        image_data: bytes,
-        width: int,
-        height: int,
-        fit: str = "cover"
-    ) -> Dict[str, Any]:
-        """Resize an image."""
-        try:
-            img = Image.open(io.BytesIO(image_data))
-            original_format = img.format
-            
-            # Convert to RGB if necessary
-            if img.mode in ('RGBA', 'LA', 'P'):
-                img = img.convert('RGB')
-            
-            original_width, original_height = img.size
-            
-            if fit == "cover":
-                # Crop to cover aspect ratio
-                ratio = max(width / original_width, height / original_height)
-                new_width = int(original_width * ratio)
-                new_height = int(original_height * ratio)
-                img = img.resize((new_width, new_height), Image.Resampling.LANCZOS)
-                
-                # Crop center
-                left = (new_width - width) // 2
-                top = (new_height - height) // 2
-                right = left + width
-                bottom = top + height
-                img = img.crop((left, top, right, bottom))
-            
-            elif fit == "contain":
-                # Fit within dimensions
-                img.thumbnail((width, height), Image.Resampling.LANCZOS)
-            
-            else:
-                # Stretch to fit
-                img = img.resize((width, height), Image.Resampling.LANCZOS)
-            
-            # Save to buffer
-            buffer = io.BytesIO()
-            img.save(buffer, format=original_format, optimize=True)
-            resized_data = buffer.getvalue()
-            
-            return {
-                "data": resized_data,
-                "width": img.width,
-                "height": img.height,
-                "format": original_format.lower(),
-                "size": len(resized_data),
-                "mime_type": f"image/{original_format.lower()}"
-            }
-        except Exception as e:
-            raise Exception(f"Image resize failed: {str(e)}")
-    
-    async def compress(
-        self,
-        image_data: bytes,
-        quality: int = 70
-    ) -> bytes:
-        """Compress an image."""
-        try:
-            img = Image.open(io.BytesIO(image_data))
-            
-            # Convert to RGB if necessary
-            if img.mode in ('RGBA', 'LA', 'P'):
-                img = img.convert('RGB')
-            
-            buffer = io.BytesIO()
-            img.save(buffer, format='JPEG', quality=quality, optimize=True)
-            
-            return buffer.getvalue()
-        except Exception as e:
-            raise Exception(f"Image compression failed: {str(e)}")
-    
-    async def convert_format(
-        self,
-        image_data: bytes,
-        target_format: str = "webp"
-    ) -> Dict[str, Any]:
-        """Convert image to different format."""
-        try:
-            img = Image.open(io.BytesIO(image_data))
-            
-            # Convert to RGB if necessary
-            if img.mode in ('RGBA', 'LA', 'P'):
-                img = img.convert('RGB')
-            
-            buffer = io.BytesIO()
-            img.save(buffer, format=target_format.upper(), optimize=True)
-            converted_data = buffer.getvalue()
-            
-            return {
-                "data": converted_data,
-                "width": img.width,
-                "height": img.height,
-                "format": target_format.lower(),
-                "size": len(converted_data),
-                "mime_type": f"image/{target_format.lower()}"
-            }
-        except Exception as e:
-            raise Exception(f"Image conversion failed: {str(e)}")
+Deliberately simple and explainable: every point added is reported as a reason,
+so an editor can see why a comment or post was flagged. No ML model, no API.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from typing import List, Tuple
+
+from .schemas import SpamResponse
+
+DEFAULT_THRESHOLD = int(os.getenv("SPAM_THRESHOLD", "30"))
+
+SPAM_PHRASES = (
+    "buy now",
+    "click here",
+    "limited time offer",
+    "work from home",
+    "make money fast",
+    "100% free",
+    "no credit card",
+    "act now",
+    "risk free",
+    "guaranteed income",
+    "viagra",
+    "casino",
+    "crypto giveaway",
+)
+
+URL_PATTERN = re.compile(r"https?://[^\s<>\"]+", re.IGNORECASE)
+EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+PHONE_PATTERN = re.compile(r"(?:\+?\d[\d\s().-]{8,}\d)")
+HTML_LINK_PATTERN = re.compile(r"<a\s[^>]*href=", re.IGNORECASE)
+CAPS_WORD_PATTERN = re.compile(r"\b[A-Z]{4,}\b")
+
+
+def _score(content: str, author: str | None, email: str | None) -> Tuple[int, List[str]]:
+    score = 0
+    reasons: List[str] = []
+    lowered = content.lower()
+
+    links = URL_PATTERN.findall(content) + HTML_LINK_PATTERN.findall(content)
+    if len(links) > 3:
+        score += 25
+        reasons.append(f"{len(links)} links in a single submission")
+    elif len(links) == 3:
+        score += 10
+        reasons.append("Several links in a single submission")
+
+    matched = [phrase for phrase in SPAM_PHRASES if phrase in lowered]
+    if matched:
+        score += min(30, 10 * len(matched))
+        reasons.append(f"Contains spam phrases: {', '.join(matched[:3])}")
+
+    words = content.split()
+    if words:
+        caps = CAPS_WORD_PATTERN.findall(content)
+        if len(caps) >= 3 and len(caps) / max(len(words), 1) > 0.05:
+            score += 10
+            reasons.append("Excessive use of ALL CAPS")
+
+        letters = [character for character in content if character.isalpha()]
+        if letters:
+            upper_ratio = sum(1 for character in letters if character.isupper()) / len(letters)
+            if upper_ratio > 0.5 and len(letters) > 40:
+                score += 10
+                reasons.append("More than half the text is upper case")
+
+        if len(words) < 4:
+            score += 10
+            reasons.append("Very short submission")
+
+    if content.count("!") >= 5:
+        score += 5
+        reasons.append("Excessive exclamation marks")
+
+    if PHONE_PATTERN.search(content):
+        score += 10
+        reasons.append("Contains a phone number")
+
+    if email and EMAIL_PATTERN.search(content) and email.lower() not in content.lower():
+        score += 5
+        reasons.append("Contains an email address different from the author's")
+
+    if author and any(token in author.lower() for token in ("admin", "moderator", "support")):
+        score += 10
+        reasons.append("Author name impersonates staff")
+
+    return min(score, 100), reasons
+
+
+def check(content: str, author: str | None = None, email: str | None = None,
+          threshold: int | None = None) -> SpamResponse:
+    score, reasons = _score(content, author, email)
+    limit = DEFAULT_THRESHOLD if threshold is None else threshold
+    return SpamResponse(isSpam=score >= limit, score=score, reasons=reasons)
