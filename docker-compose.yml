@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: corepress
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d corepress']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run db:migrate && npm run dev"
+    environment:
+      NODE_ENV: development
+      PORT: '5000'
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/corepress?sslmode=disable
+      JWT_SECRET: docker-dev-secret-change-me-0123456789abcdef
+      CLIENT_URL: http://localhost:3000
+      ADMIN_URL: http://localhost:5173
+      PYTHON_SERVICE_URL: http://python-services:8000
+      MAX_FILE_SIZE_MB: '4'
+    env_file:
+      - path: backend/.env
+        required: false
+    ports:
+      - '5000:5000'
+    volumes:
+      - ./backend:/app
+      - backend-modules:/app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  admin:
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_URL: /api
+    ports:
+      - '5173:5173'
+    volumes:
+      - ./admin:/app
+      - admin-modules:/app/node_modules
+    depends_on:
+      - backend
+
+  website:
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev"
+    environment:
+      NEXT_PUBLIC_API_URL: http://backend:5000/api
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+    ports:
+      - '3000:3000'
+    volumes:
+      - ./website:/app
+      - website-modules:/app/node_modules
+    depends_on:
+      - backend
+
+  python-services:
+    image: python:3.12-slim
+    working_dir: /app
+    command: sh -c "pip install --no-cache-dir -r requirements.txt && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      ALLOWED_ORIGINS: http://localhost:5000,http://localhost:5173
+    ports:
+      - '8000:8000'
+    volumes:
+      - ./python-services:/app
+
+volumes:
+  postgres-data:
+  backend-modules:
+  admin-modules:
+  website-modules:
