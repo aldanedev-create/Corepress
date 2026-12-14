@@ -17,7 +17,7 @@ import { toast } from 'react-hot-toast';
 
 interface PostFormData {
   title: string;
-  content: any;
+  content: string;
   excerpt: string;
   status: 'draft' | 'published' | 'archived';
   featuredImage: string;
@@ -36,7 +36,7 @@ export const CreatePost: React.FC = () => {
   const isEditing = !!id;
   const [formData, setFormData] = useState<PostFormData>({
     title: '',
-    content: { type: 'doc', content: [{ type: 'paragraph' }] },
+    content: '',
     excerpt: '',
     status: 'draft',
     featuredImage: '',
@@ -98,7 +98,7 @@ export const CreatePost: React.FC = () => {
     }
   };
 
-  const handleEditorChange = (content: any) => {
+  const handleEditorChange = (content: string) => {
     setFormData(prev => ({ ...prev, content }));
   };
 
@@ -141,7 +141,8 @@ export const CreatePost: React.FC = () => {
     if (!formData.title.trim()) {
       newErrors.title = 'Title is required';
     }
-    if (!formData.content || formData.content.content.length === 0) {
+    // Content is HTML; a paragraph with no text is not content.
+    if (!formData.content || formData.content.replace(/<[^>]*>/g, '').trim().length === 0) {
       newErrors.content = 'Content is required';
     }
     

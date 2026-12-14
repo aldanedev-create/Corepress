@@ -14,11 +14,6 @@ import Color from '@tiptap/extension-color';
 import Highlight from '@tiptap/extension-highlight';
 import TextAlign from '@tiptap/extension-text-align';
 import Underline from '@tiptap/extension-underline';
-import Strike from '@tiptap/extension-strike';
-import CodeBlock from '@tiptap/extension-code-block';
-import Blockquote from '@tiptap/extension-blockquote';
-import HardBreak from '@tiptap/extension-hard-break';
-import History from '@tiptap/extension-history';
 import {
   Bold,
   Italic,
@@ -46,8 +41,9 @@ import {
 } from 'lucide-react';
 
 interface EditorProps {
-  value: any;
-  onChange: (content: any) => void;
+  /** HTML, not ProseMirror JSON — the API stores and sanitizes HTML. */
+  value: string;
+  onChange: (html: string) => void;
   placeholder?: string;
   readOnly?: boolean;
 }
@@ -73,7 +69,10 @@ export const Editor: React.FC<EditorProps> = ({
   const [imageUrl, setImageUrl] = useState('');
   const [imageAlt, setImageAlt] = useState('');
 
-  // Initialize editor
+  // Initialize editor.
+  // StarterKit already registers Strike, CodeBlock, Blockquote, HardBreak and
+  // History; registering them again makes Tiptap throw
+  // "Adding different instances of a keyed plugin (history$)" on mount.
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -104,17 +103,12 @@ export const Editor: React.FC<EditorProps> = ({
       TextAlign.configure({
         types: ['heading', 'paragraph']
       }),
-      Underline,
-      Strike,
-      CodeBlock,
-      Blockquote,
-      HardBreak,
-      History
+      Underline
     ],
     content: value,
     editable: !readOnly,
     onUpdate: ({ editor }) => {
-      onChange(editor.getJSON());
+      onChange(editor.getHTML());
     },
     editorProps: {
       attributes: {
@@ -123,10 +117,12 @@ export const Editor: React.FC<EditorProps> = ({
     }
   });
 
-  // Set editor content when value changes externally
+  // Push an externally supplied value into the editor (e.g. after the post
+  // loads). Comparing the serialised HTML keeps this from firing on every
+  // keystroke and resetting the caret.
   useEffect(() => {
-    if (editor && value && editor.getJSON() !== value) {
-      editor.commands.setContent(value);
+    if (editor && value && value !== editor.getHTML()) {
+      editor.commands.setContent(value, false);
     }
   }, [editor, value]);
 
