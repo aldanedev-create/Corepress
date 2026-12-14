@@ -28,7 +28,7 @@ cd backend
 cp .env.example .env          # fill DATABASE_URL, JWT_SECRET, SEED_* values
 npm install
 npm run db:migrate            # applies migrations/0000_init.sql
-npm run db:seed               # admin + read-only demo user + sample content
+npm run db:seed               # admin + demo editor + sample content
 ```
 
 `db:seed` requires `SEED_ADMIN_PASSWORD` and `SEED_DEMO_PASSWORD` (minimum 8 characters).
@@ -136,7 +136,7 @@ curl -s https://<backend>.vercel.app/api/seo/sitemap.xml | head
 ```
 
 - Sign in to the admin with the seeded admin account.
-- Confirm the read-only demo account can browse but gets `403` on writes.
+- Sign in as the demo editor: it can create and publish a post, and Users/Settings are absent from its sidebar.
 - Publish a post and check it appears on the website within a minute (ISR revalidate is 60s).
 
 ## Troubleshooting
