@@ -18,6 +18,16 @@ A headless CMS built end to end: an Express + Postgres API, a React admin for wr
 
 The admin app is protected; production passwords are intentionally not published in this repository. Demo access should be shared privately by the project owner. Editors can manage content, while user and site settings require an admin role.
 
+### Watch it work (no login needed)
+
+![Screen recording of the CorePress public blog: browsing the post list, filtering by the Engineering category, and opening a published article](docs/screenshots/public-site-tour.gif)
+
+*Public site: browse the blog, filter by category, and open an article. Recorded against a local copy seeded with the repository's demo content.*
+
+![Screen recording of the CorePress admin: viewing the dashboard, writing a new post in the rich-text editor, saving it as a draft, editing and publishing it, then seeing it on the public blog](docs/screenshots/admin-editor-tour.gif)
+
+*Admin: dashboard, then create a post, save a draft, edit, publish, and see it on the public blog. Recorded in an isolated local copy with a throwaway account and fictional content (played at 1.5x speed); the production admin is not shown.*
+
 ## Screenshots
 
 | Admin dashboard | Post editor |
