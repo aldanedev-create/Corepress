@@ -2,9 +2,7 @@
 
 A headless CMS built end to end: an Express + Postgres API, a React admin for writing and publishing, and a Next.js site that renders whatever the API serves. Content lives in the database, the front end is replaceable, and the API is the only contract between them.
 
-**[Live demo](https://corepress.vercel.app)** · **[Admin demo](https://corepress-admin.vercel.app)** · **[API health](https://corepress-api.vercel.app/api/health)**
-
-> The links above are placeholders until the deployment is live; `docs/deployment-guide.md` has the exact steps and environment variables to reproduce it. Everything described in this README has been run locally against a real Postgres instance.
+**Live deployment:** [Public website](https://corepress-website.vercel.app) · [Admin app](https://corepress-admin.vercel.app) · [Backend health](https://corepress-backend.vercel.app/api/health) · [Python service health](https://corepress-python.vercel.app/health)
 
 ![CI](https://img.shields.io/badge/CI-lint%20%C2%B7%20types%20%C2%B7%20tests%20%C2%B7%20build-informational)
 ![Node](https://img.shields.io/badge/node-%3E%3D20-informational)
@@ -12,17 +10,23 @@ A headless CMS built end to end: an Express + Postgres API, a React admin for wr
 
 ---
 
-## Try it
+## Recruiter quick tour
 
-| | |
+1. Open the [public blog](https://corepress-website.vercel.app/blog), browse the published posts, and open one to see the rendered article.
+2. The [admin app](https://corepress-admin.vercel.app) is the authoring side of the CMS. An authorized editor can create a post, write and format its content, add categories, tags, media and SEO metadata, then save it as a draft or publish it.
+3. Published content is served by the Next.js site and refreshes through incremental static regeneration (up to about 60 seconds). The [backend health endpoint](https://corepress-backend.vercel.app/api/health) reports the API and its connected services.
+
+The admin app is protected; production passwords are intentionally not published in this repository. Demo access should be shared privately by the project owner. Editors can manage content, while user and site settings require an admin role.
+
+## Screenshots
+
+| Admin dashboard | Post editor |
 | --- | --- |
-| **Public site** | `https://corepress.vercel.app` |
-| **Admin** | `https://corepress-admin.vercel.app` |
-| **Demo login** | `demo@corepress.dev` / `DemoPass123!` |
+| ![Admin dashboard](docs/screenshots/admin-dashboard.png) | ![Post editor](docs/screenshots/admin-editor.png) |
 
-The demo account is an **editor**: it can create, edit and publish posts, upload media and manage categories. Users and Settings are admin-only, so those two menu items are hidden for it rather than left there to fail. The demo database is seeded and may be reset.
-
-Locally, `admin@corepress.dev` / `ChangeMe123!` is the seeded admin. Both passwords come from environment variables (`SEED_ADMIN_PASSWORD`, `SEED_DEMO_PASSWORD`) — the values in `.env.example` are development-only and the seed refuses to run without them.
+| Posts list | Public site |
+| --- | --- |
+| ![Posts list](docs/screenshots/admin-posts.png) | ![Public site](docs/screenshots/website-home.png) |
 
 ---
 
@@ -62,7 +66,7 @@ flowchart LR
     D["admin/<br/>React + Vite<br/>SPA"]
     API["backend/<br/>Express + TypeScript<br/>/api"]
     DB[("Postgres<br/>Neon or local")]
-    CDN["Cloudinary<br/>media"]
+    M["Cloudinary or<br/>Neon Object Storage"]
     PY["python-services/<br/>FastAPI<br/>SEO and spam"]
 
     V --> W
@@ -70,7 +74,7 @@ flowchart LR
     W -- "server-side fetch, ISR" --> API
     D -- "fetch with httpOnly cookie" --> API
     API --> DB
-    API -- "upload and delete" --> CDN
+    API -- "upload and delete" --> M
     API -. "optional" .-> PY
 ```
 
@@ -84,7 +88,7 @@ The website never calls the API from the browser: pages are server components th
 - Posts with rich text (Tiptap), slugs, excerpts, tags, categories, featured image, reading time
 - Draft → published → archived, with `publishedAt` set on first publish and preserved afterwards
 - Pages for static content, same editor, separate collection
-- Media library backed by Cloudinary, with a picker inside the editor
+- Media library backed by Cloudinary or Neon Object Storage, with a picker inside the editor
 - Case-insensitive search over titles and body text, filters by status, category, author, tag and date
 
 **Auth and permissions**
@@ -156,6 +160,7 @@ Or with Docker: `docker compose up` starts Postgres, the API, both front ends an
 | `MAX_FILE_SIZE_MB` | backend | no | Default 4 — must stay under Vercel's 4.5 MB body limit |
 | `PYTHON_SERVICE_URL` | backend | no | Leave empty to disable the SEO service |
 | `VITE_API_URL` | admin | yes | `/api` in dev (proxy), full backend URL in production |
+| `VITE_SITE_URL` | admin | no | Public website base URL for post/page preview links; defaults to `http://localhost:3000` |
 | `NEXT_PUBLIC_API_URL` | website | yes | Include the `/api` suffix |
 | `NEXT_PUBLIC_SITE_URL` | website | yes | Canonical URL for metadata |
 

@@ -1,5 +1,6 @@
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import { attachDatabasePool } from '@vercel/functions';
 import { env } from '../config/env';
 import * as schema from './schema';
 
@@ -27,6 +28,10 @@ function createPool(): Pool {
 
 export const pool = globalForDb.__corepressPool ?? createPool();
 export const db: Database = globalForDb.__corepressDb ?? drizzle(pool, { schema });
+
+if (process.env.VERCEL) {
+  attachDatabasePool(pool);
+}
 
 if (!env.isProduction) {
   // Keep a single pool in dev with hot reload; in production the lambda keeps it warm.

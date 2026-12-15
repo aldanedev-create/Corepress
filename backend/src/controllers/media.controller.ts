@@ -6,7 +6,12 @@ import { media, users } from '../db/schema';
 import { created, ok, paginated } from '../utils/apiResponse';
 import { badRequest, notFound } from '../utils/errors';
 import { serializeMedia } from '../utils/serialize';
-import { destroyAsset, isCloudinaryConfigured, uploadBuffer } from '../config/cloudinary';
+import { uploadBuffer } from '../config/cloudinary';
+import {
+  deleteStoredAsset,
+  getMediaStorageProvider,
+  uploadToNeonStorage,
+} from '../config/media-storage';
 import { MAX_UPLOAD_BYTES } from '../middleware/upload';
 import { logActivity } from '../services/activity.service';
 import type { AuthenticatedRequest } from '../types/express';
@@ -75,10 +80,11 @@ export async function getMedia(req: Request, res: Response): Promise<Response> {
 
 export async function uploadMedia(req: Request, res: Response): Promise<Response> {
   const authReq = req as AuthenticatedRequest;
+  const storageProvider = getMediaStorageProvider();
 
-  if (!isCloudinaryConfigured()) {
+  if (storageProvider === 'disabled') {
     throw badRequest(
-      'Cloudinary is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.'
+      'No media storage is configured. Set Cloudinary credentials or Neon Object Storage AWS_* variables.'
     );
   }
 
@@ -88,13 +94,16 @@ export async function uploadMedia(req: Request, res: Response): Promise<Response
     throw badRequest(`File exceeds the ${MAX_UPLOAD_BYTES / 1024 / 1024} MB limit`);
   }
 
-  const asset = await uploadBuffer(file.buffer, {
-    resource_type: 'auto',
-    use_filename: true,
-    unique_filename: true,
-    // Keep large originals usable without paying for eager transforms.
-    transformation: assetTransformation(file.mimetype),
-  });
+  const asset =
+    storageProvider === 'cloudinary'
+      ? await uploadBuffer(file.buffer, {
+          resource_type: 'auto',
+          use_filename: true,
+          unique_filename: true,
+          // Keep large originals usable without paying for eager transforms.
+          transformation: assetTransformation(file.mimetype),
+        })
+      : await uploadToNeonStorage(file.buffer, file.mimetype);
 
   const [item] = await db
     .insert(media)
@@ -164,14 +173,10 @@ export async function deleteMedia(req: Request, res: Response): Promise<Response
   const [item] = await db.select().from(media).where(eq(media.id, id)).limit(1);
   if (!item) throw notFound('Media not found');
 
-  // Remove the remote asset first; a dangling row is easier to reason about
-  // than an orphaned file that still costs storage.
-  if (isCloudinaryConfigured()) {
-    try {
-      await destroyAsset(item.publicId, item.resourceType);
-    } catch (error) {
-      console.warn('[media] Cloudinary delete failed, removing row anyway', error);
-    }
+  try {
+    await deleteStoredAsset(item.publicId, item.resourceType);
+  } catch (error) {
+    console.warn('[media] Asset delete failed, removing row anyway', error);
   }
 
   await db.delete(media).where(eq(media.id, id));
@@ -194,9 +199,15 @@ export async function bulkDeleteMedia(req: Request, res: Response): Promise<Resp
 
   const rows = await db.select().from(media).where(inArray(media.id, ids));
 
-  if (isCloudinaryConfigured()) {
-    await Promise.allSettled(rows.map((row) => destroyAsset(row.publicId, row.resourceType)));
-  }
+  await Promise.all(
+    rows.map(async (row) => {
+      try {
+        await deleteStoredAsset(row.publicId, row.resourceType);
+      } catch (error) {
+        console.warn(`[media] Asset delete failed for ${row.id}`, error);
+      }
+    })
+  );
 
   const deleted = await db.delete(media).where(inArray(media.id, ids)).returning({ id: media.id });
 

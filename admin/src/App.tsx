@@ -11,6 +11,7 @@ import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { Posts } from './pages/Posts';
 import { CreatePost } from './pages/CreatePost';
+import { CreatePage } from './pages/CreatePage';
 import { Pages } from './pages/Pages';
 import { Categories } from './pages/Categories';
 import { Media } from './pages/Media';
@@ -46,6 +47,8 @@ const App: React.FC = () => (
                   <Route path="/posts/create" element={<CreatePost />} />
                   <Route path="/posts/edit/:id" element={<CreatePost />} />
 
+                  <Route path="/pages/create" element={<CreatePage />} />
+                  <Route path="/pages/edit/:id" element={<CreatePage />} />
                   <Route path="/pages" element={<Pages />} />
                   <Route path="/media" element={<Media />} />
                   <Route path="/profile" element={<Profile />} />

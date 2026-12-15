@@ -1,7 +1,10 @@
 import 'dotenv/config';
 import path from 'node:path';
+import { Pool } from 'pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { db, pool } from './index';
+import { env } from '../config/env';
+import * as schema from './schema';
 
 /**
  * Applies every SQL file in ./migrations in order, tracked in
@@ -9,14 +12,24 @@ import { db, pool } from './index';
  */
 async function main(): Promise<void> {
   const folder = path.resolve(__dirname, '../../migrations');
+  const connectionString = env.DATABASE_URL_UNPOOLED || env.DATABASE_URL;
+  const pool = new Pool({
+    connectionString,
+    max: 1,
+    ssl: connectionString.includes('sslmode=disable') ? false : { rejectUnauthorized: false },
+  });
+  const db = drizzle(pool, { schema });
+
   console.log(`Applying migrations from ${folder}`);
-  await migrate(db, { migrationsFolder: folder });
-  console.log('Migrations applied.');
-  await pool.end();
+  try {
+    await migrate(db, { migrationsFolder: folder });
+    console.log('Migrations applied.');
+  } finally {
+    await pool.end();
+  }
 }
 
-main().catch(async (error) => {
+main().catch((error) => {
   console.error('Migration failed:', error);
-  await pool.end().catch(() => undefined);
   process.exit(1);
 });

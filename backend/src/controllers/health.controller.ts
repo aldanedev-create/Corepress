@@ -6,6 +6,8 @@ import { pages, posts, users, media, categories } from '../db/schema';
 import { ok } from '../utils/apiResponse';
 import { pythonService } from '../services/python.service';
 import { env } from '../config/env';
+import { getMediaStorageProvider, isNeonStorageConfigured } from '../config/media-storage';
+import { isCloudinaryConfigured } from '../config/cloudinary';
 
 const startedAt = Date.now();
 
@@ -19,7 +21,9 @@ export async function health(_req: Request, res: Response): Promise<Response> {
     checks: {
       database,
       pythonService: pythonService.enabled ? 'configured' : 'disabled',
-      cloudinary: env.CLOUDINARY_CLOUD_NAME ? 'configured' : 'disabled',
+      cloudinary: isCloudinaryConfigured() ? 'configured' : 'disabled',
+      objectStorage: isNeonStorageConfigured() ? 'configured' : 'disabled',
+      mediaStorage: getMediaStorageProvider(),
     },
     timestamp: new Date().toISOString(),
   };

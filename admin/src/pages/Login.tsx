@@ -1,6 +1,6 @@
 // admin/src/pages/Login.tsx
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { Layout, Mail, Lock, Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
 
@@ -11,8 +11,7 @@ export const Login: React.FC = () => {
   
   const [formData, setFormData] = useState({
     email: '',
-    password: '',
-    rememberMe: false
+    password: ''
   });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,11 +26,8 @@ export const Login: React.FC = () => {
   }, [isAuthenticated, navigate, location]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value
-    }));
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
     setError(null);
   };
 
@@ -136,26 +132,6 @@ export const Login: React.FC = () => {
               </div>
             </div>
 
-            {/* Remember Me & Forgot Password */}
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 cursor-pointer">
-                <input
-                  type="checkbox"
-                  name="rememberMe"
-                  checked={formData.rememberMe}
-                  onChange={handleChange}
-                  className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                />
-                Remember me
-              </label>
-              <Link
-                to="/forgot-password"
-                className="text-sm text-blue-600 dark:text-blue-400 hover:underline"
-              >
-                Forgot password?
-              </Link>
-            </div>
-
             {/* Submit Button */}
             <button
               type="submit"
@@ -173,24 +149,8 @@ export const Login: React.FC = () => {
             </button>
           </form>
 
-          {/* Demo Credentials */}
-          <div className="mt-6 p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-            <p className="text-xs text-gray-500 dark:text-gray-400 text-center">
-              Demo Credentials
-            </p>
-            <div className="flex justify-center gap-4 text-xs font-mono text-gray-700 dark:text-gray-300 mt-1">
-              <span>admin@example.com</span>
-              <span className="text-gray-400">/</span>
-              <span>password123</span>
-            </div>
-          </div>
-
-          {/* Register Link */}
           <p className="mt-6 text-center text-sm text-gray-600 dark:text-gray-400">
-            Don't have an account?{' '}
-            <Link to="/register" className="text-blue-600 dark:text-blue-400 hover:underline font-medium">
-              Create one
-            </Link>
+            Need access or help signing in? Contact your site administrator.
           </p>
         </div>
 

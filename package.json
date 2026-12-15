@@ -24,5 +24,9 @@
     "db:migrate": "npm --prefix backend run db:migrate",
     "db:seed": "npm --prefix backend run db:seed",
     "db:studio": "npm --prefix backend run db:studio"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.21",
+    "@neon/env": "^2.1.24"
   }
 }

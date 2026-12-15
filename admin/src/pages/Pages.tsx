@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'react-hot-toast';
+import { getPublicPageUrl } from '../utils/publicSiteUrl';
 
 interface Page {
   id: string;
@@ -223,13 +224,27 @@ export const Pages: React.FC = () => {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <Link
-                          to={`/${page.slug}`}
-                          target="_blank"
-                          className="p-1.5 text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </Link>
+                        {page.status === 'published' ? (
+                          <a
+                            href={getPublicPageUrl(page.slug)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                            title="View on site"
+                            aria-label="View page on site"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </a>
+                        ) : (
+                          <span
+                            className="cursor-not-allowed p-1.5 text-gray-300 dark:text-gray-600"
+                            title="Publish this page to view it on the site"
+                            aria-label="Page is not published"
+                            aria-disabled="true"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </span>
+                        )}
                         <Link
                           to={`/pages/edit/${page.id}`}
                           className="p-1.5 text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"

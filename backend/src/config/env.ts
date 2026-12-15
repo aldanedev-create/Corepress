@@ -13,6 +13,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(5000),
 
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required (Neon pooled connection string)'),
+  DATABASE_URL_UNPOOLED: z.string().optional(),
 
   JWT_SECRET: z.string().min(1, 'JWT_SECRET is required'),
   JWT_EXPIRES_IN: z.string().default('7d'),
@@ -25,6 +26,12 @@ const schema = z.object({
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
   CLOUDINARY_FOLDER: z.string().default('corepress'),
+
+  AWS_ACCESS_KEY_ID: z.string().optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().optional(),
+  AWS_ENDPOINT_URL_S3: z.string().url().optional(),
+  AWS_REGION: z.string().optional(),
+  NEON_STORAGE_BUCKET: z.string().default('corepress'),
 
   MAX_FILE_SIZE_MB: z.coerce.number().positive().max(4.5).default(4),
 
@@ -45,6 +52,18 @@ if (!parsed.success) {
 }
 
 const raw = parsed.data;
+
+const objectStorageValues = [
+  raw.AWS_ACCESS_KEY_ID,
+  raw.AWS_SECRET_ACCESS_KEY,
+  raw.AWS_ENDPOINT_URL_S3,
+  raw.AWS_REGION,
+];
+if (objectStorageValues.some((value) => value !== undefined) && objectStorageValues.some((value) => !value)) {
+  throw new Error(
+    'Invalid environment configuration: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3 and AWS_REGION must be set together'
+  );
+}
 
 if (isProduction) {
   if (raw.JWT_SECRET.length < 32) {
