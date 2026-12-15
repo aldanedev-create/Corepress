@@ -84,6 +84,9 @@ VITE_API_URL   https://<backend>.vercel.app/api
 VITE_SITE_NAME CorePress
 ```
 
+`admin/vercel.json` rewrites every path to `index.html`; without it a refresh on
+`/posts` would 404, because those routes only exist in the browser.
+
 After both are live, go back to the backend project and set `CLIENT_URL` /
 `ADMIN_URL` to the real front-end URLs, then redeploy the backend. CORS and the
 CSRF origin check both read those two variables — there are no hardcoded domains.
